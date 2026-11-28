@@ -328,7 +328,7 @@ Shell::DetachBuffer()
 }
 
 
-// private
+/*
 static status_t
 send_handshake_message(thread_id target, const handshake_t& handshake)
 {
@@ -342,7 +342,21 @@ receive_handshake_message(handshake_t& handshake)
 	thread_id sender;
 	receive_data(&sender, &handshake, sizeof(handshake_t));
 }
+*/
 
+static status_t
+send_handshake_message(int fd, const handshake_t& h)
+{
+    ssize_t bytes = write(fd, &h, sizeof(h));
+    return bytes == sizeof(h) ? B_OK : errno;
+}
+
+static status_t
+receive_handshake_message(int fd, handshake_t& h)
+{
+    ssize_t bytes = read(fd, &h, sizeof(h));
+    return bytes == sizeof(h) ? B_OK : errno;
+}
 
 static void
 initialize_termios(struct termios &tio)
@@ -486,7 +500,8 @@ Shell::_Spawn(int row, int col, const ShellParameters& parameters)
 			handshake.status = PTY_NG;
 			snprintf(handshake.msg, sizeof(handshake.msg),
 				"could not set session leader.");
-			send_handshake_message(terminalThread, handshake);
+			// send_handshake_message(terminalThread, handshake);
+			send_handshake_message(childToParent[1], handshake);
 			exit(1);
 		}
 
@@ -496,7 +511,8 @@ Shell::_Spawn(int row, int col, const ShellParameters& parameters)
 			handshake.status = PTY_NG;
 			snprintf(handshake.msg, sizeof(handshake.msg),
 				"can't open tty (%s).", ttyName);
-			send_handshake_message(terminalThread, handshake);
+			// send_handshake_message(terminalThread, handshake);
+			send_handshake_message(childToParent[1], handshake);
 			exit(1);
 		}
 
@@ -535,7 +551,8 @@ Shell::_Spawn(int row, int col, const ShellParameters& parameters)
 			handshake.status = PTY_NG;
 			snprintf(handshake.msg, sizeof(handshake.msg),
 				"failed set terminal interface (TERMIOS).");
-			send_handshake_message(terminalThread, handshake);
+			// send_handshake_message(terminalThread, handshake);
+			send_handshake_message(childToParent[1], handshake);
 			exit(1);
 		}
 
@@ -544,14 +561,17 @@ Shell::_Spawn(int row, int col, const ShellParameters& parameters)
 		 */
 
 		handshake.status = PTY_WS;
-		send_handshake_message(terminalThread, handshake);
-		receive_handshake_message(handshake);
+		//send_handshake_message(terminalThread, handshake);
+		send_handshake_message(childToParent[1], handshake);
+		//receive_handshake_message(handshake);
+		receive_handshake_message(parentToChild[0], handshake);
 
 		if (handshake.status != PTY_WS) {
 			handshake.status = PTY_NG;
 			snprintf(handshake.msg, sizeof(handshake.msg),
 				"mismatch handshake.");
-			send_handshake_message(terminalThread, handshake);
+			// send_handshake_message(terminalThread, handshake);
+			send_handshake_message(childToParent[1], handshake);
 			exit(1);
 		}
 
@@ -565,7 +585,8 @@ Shell::_Spawn(int row, int col, const ShellParameters& parameters)
 
 		/* pty open and set termios successful. */
 		handshake.status = PTY_OK;
-		send_handshake_message(terminalThread, handshake);
+		// send_handshake_message(terminalThread, handshake);
+		send_handshake_message(childToParent[1], handshake);
 
 		/*
 		 * setenv TERM and TTY.
@@ -619,7 +640,8 @@ Shell::_Spawn(int row, int col, const ShellParameters& parameters)
 
 	int done = 0;
 	while (!done) {
-		receive_handshake_message(handshake);
+		// receive_handshake_message(handshake);
+		receive_handshake_message(childToParent[0], handshake);
 
 		switch (handshake.status) {
 			case PTY_OK:
@@ -635,7 +657,8 @@ Shell::_Spawn(int row, int col, const ShellParameters& parameters)
 				handshake.row = row;
 				handshake.col = col;
 				handshake.status = PTY_WS;
-				send_handshake_message(fShellInfo.ProcessID(), handshake);
+				// send_handshake_message(fShellInfo.ProcessID(), handshake);
+				send_handshake_message(parentToChild[1], handshake);
 				break;
 		}
 	}
