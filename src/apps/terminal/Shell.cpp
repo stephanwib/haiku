@@ -451,6 +451,12 @@ Shell::_Spawn(int row, int col, const ShellParameters& parameters)
 	 * on the pseudo terminal.
 	 */
 
+	int parentToChild[2];
+	int childToParent[2];
+
+	pipe(parentToChild);
+	pipe(childToParent);
+
 	thread_id terminalThread = find_thread(NULL);
 
 	/* Fork a child process. */
@@ -465,6 +471,8 @@ Shell::_Spawn(int row, int col, const ShellParameters& parameters)
 	if (fShellInfo.ProcessID() == 0) {
 		// Now in child process.
 
+		close(parentToChild[1]);
+		close(childToParent[0]);
 		// close the PTY master side
 		close(master);
 
@@ -601,6 +609,9 @@ Shell::_Spawn(int row, int col, const ShellParameters& parameters)
 	 * In parent Process, Set up the input and output file pointers so
 	 * that they can write and read the pseudo terminal.
 	 */
+
+	close(parentToChild[0]);
+	close(childToParent[1]);
 
 	/*
 	 * close parent control tty.
