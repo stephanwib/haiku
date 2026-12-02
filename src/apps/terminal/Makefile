@@ -3,6 +3,9 @@ OS_HEADERS=         interface support app storage translation locale add-ons/gra
 
 PROG=	Terminal
 
+postbuild: ${PROG}
+realall: postbuild
+
 SRCS+=      	ActiveProcessInfo.cpp AppearPrefView.cpp Arguments.cpp BasicTerminalBuffer.cpp \
               Colors.cpp FindWindow.cpp Globals.cpp HistoryBuffer.cpp HyperLink.cpp InlineInput.cpp \
               PatternEvaluator.cpp PrefHandler.cpp PrefWindow.cpp SetTitleDialog.cpp Shell.cpp \
