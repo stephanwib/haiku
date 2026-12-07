@@ -14,7 +14,7 @@ SRCS+=    kernel_interface.POSIX.cpp  AddOnMonitor.cpp AddOnMonitorHandler.cpp A
           MimeType.cpp Node.cpp NodeInfo.cpp NodeMonitor.cpp NodeMonitorHandler.cpp OffsetFile.cpp Path.cpp \
           PathFinder.cpp PathMonitor.cpp Query.cpp QueryPredicate.cpp RemoveEngine.cpp ResourceFile.cpp \
           ResourceItem.cpp ResourceStrings.cpp Resources.cpp ResourcesContainer.cpp Statable.cpp SymLink.cpp \
-          Volume.cpp VolumeRoster.cpp storage_support.cpp
+          Volume.cpp VolumeRoster.cpp storage_support.cpp  vfs.POSIX.cpp 
 
 # Issues: AddOnImage.cpp
 
