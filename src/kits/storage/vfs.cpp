@@ -35,7 +35,9 @@
 #include <vector>
 
 #include <syscalls.h>
-#include <config.h>
+// #include <config.h>
+
+#define HAVE_SYS_XATTR_H
 
 #ifdef _WIN32
 namespace BPrivate {
