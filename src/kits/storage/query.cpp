@@ -19,7 +19,7 @@
 
 #include "query.h"
 
-#include <config.h>
+// #include <config.h>
 
 #include <errno.h>
 #include <NodeMonitor.h>
