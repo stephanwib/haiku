@@ -62,6 +62,8 @@ struct user_disk_system_info;
 #	define __NO_RETURN	__attribute__((noreturn))
 #endif
 
+extern mode_t __gUmask;
+
 extern int			_kern_is_computer_on(void);
 extern status_t		_kern_generic_syscall(const char *subsystem, uint32 function,
 						void *buffer, size_t bufferSize);
