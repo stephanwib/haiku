@@ -14,6 +14,9 @@ class BEntry;
 class BString;
 struct entry_ref;
 
+// Cosmoe note:
+// node_ref should only be used for keeping a unique, opaque reference to a filesystem object.
+// Unlike BeOS/Haiku, it is not possible to create or find a filesystem entry by node_ref.
 
 struct node_ref {
 	node_ref();
@@ -30,6 +33,18 @@ struct node_ref {
 };
 
 
+
+//! A BNode represents a chunk of data in the filesystem.
+/*! The BNode class provides an interface for manipulating the data and attributes
+	belonging to filesystem entries. The BNode is unaware of the name that refers
+	to it in the filesystem (i.e. its entry); a BNode is solely concerned with
+	the entry's data and attributes.
+
+
+	@author <a href='mailto:tylerdauwalder@users.sf.net'>Tyler Dauwalder</a>
+	@version 0.0.0
+
+*/
 class BNode : public BStatable {
 public:
 								BNode();

@@ -13,10 +13,21 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <new>
+#include <string>
 #include <string.h>
 #include <unistd.h>
 
 #include <compat/sys/stat.h>
+
+#ifdef _WIN32
+#include <posix/compat/sys/stat.h>
+#ifndef O_NOFOLLOW
+#define O_NOFOLLOW 0
+#endif
+#ifndef O_CLOEXEC
+#define O_CLOEXEC 0
+#endif
+#endif
 
 #include <Directory.h>
 #include <Entry.h>
@@ -24,6 +35,7 @@
 #include <String.h>
 #include <TypeConstants.h>
 
+#include <syscalls.h>
 
 #include "kernel_interface.h"
 #include "storage_support.h"
@@ -222,13 +234,7 @@ BNode::Lock()
 	if (fCStatus != B_OK)
 		return fCStatus;
 
-	// This will have to wait for the new kenel
-	return B_FILE_ERROR;
-
-	// We'll need to keep lock around if the kernel function
-	// doesn't just work on file descriptors
-//	BPrivate::Storage::FileLock lock;
-//	return BPrivate::Storage::lock(fFd, BPrivate::Storage::READ_WRITE, &lock);
+	return _kern_lock_node(fFd);
 }
 
 
@@ -237,15 +243,15 @@ BNode::Unlock()
 {
 	if (fCStatus != B_OK)
 		return fCStatus;
-	// This will have to wait for the new kenel
-	return B_FILE_ERROR;
+
+	return _kern_unlock_node(fFd);
 }
 
 
 status_t
 BNode::Sync()
 {
-	return (fCStatus != B_OK) ? B_FILE_ERROR : BPrivate::Storage::sync(fFd) ;
+	return (fCStatus != B_OK) ? B_FILE_ERROR : _kern_fsync(fFd, false);
 }
 
 
@@ -259,7 +265,7 @@ BNode::WriteAttr(const char* attr, type_code type, off_t offset,
 	if (attr == NULL || buffer == NULL)
 		return B_BAD_VALUE;
 
-	ssize_t result = BPrivate::Storage::write_attr(fFd, attr, type, offset, buffer, length);
+	ssize_t result = fs_write_attr(fFd, attr, type, offset, buffer, length);
 
 	return result < 0 ? errno : result;
 }
@@ -274,7 +280,8 @@ BNode::ReadAttr(const char* attr, type_code type, off_t offset,
 
 	if (attr == NULL || buffer == NULL)
 		return B_BAD_VALUE;
-	ssize_t result = BPrivate::Storage::read_attr(fFd, attr, type, offset, buffer, length);
+
+	ssize_t result = fs_read_attr(fFd, attr, type, offset, buffer, length);
 
 	return result == -1 ? errno : result;
 }
@@ -283,7 +290,7 @@ BNode::ReadAttr(const char* attr, type_code type, off_t offset,
 status_t
 BNode::RemoveAttr(const char* name)
 {
-	return (fCStatus != B_OK) ? B_FILE_ERROR : BPrivate::Storage::remove_attr(fFd, name);
+	return (fCStatus != B_OK) ? B_FILE_ERROR : _kern_remove_attr(fFd, name);
 }
 
 
@@ -292,7 +299,8 @@ BNode::RenameAttr(const char* oldName, const char* newName)
 {
 	if (fCStatus != B_OK)
 		return B_FILE_ERROR;
-	return BPrivate::Storage::rename_attr(fFd, oldName, newName);
+
+	return _kern_rename_attr(fFd, oldName, fFd, newName);
 }
 
 
@@ -304,7 +312,8 @@ BNode::GetAttrInfo(const char* name, struct attr_info* info) const
 
 	if (name == NULL || info == NULL)
 		return B_BAD_VALUE;
-	return BPrivate::Storage::stat_attr(fFd, name, info);
+
+	return fs_stat_attr(fFd, name, info) < 0 ? errno : B_OK ;
 }
 
 
@@ -321,15 +330,16 @@ BNode::GetNextAttrName(char* buffer)
 
 	if (InitAttrDir() != B_OK)
 		return B_FILE_ERROR;
-		
+
 	BPrivate::Storage::LongDirEntry longEntry;
 	struct dirent* entry = longEntry.dirent();
 	status_t error = BPrivate::Storage::read_attr_dir(fAttrFd, *entry);
-	if (error == B_OK) {
-		strlcpy(buffer, entry->d_name, B_ATTR_NAME_LENGTH);
-		return B_OK;
-	}
-	return error;
+	if (error != B_OK)
+		return error;
+
+	strlcpy(buffer, entry->d_name, B_ATTR_NAME_LENGTH);
+
+	return B_OK;
 }
 
 
@@ -339,8 +349,7 @@ BNode::RewindAttrs()
 	if (InitAttrDir() != B_OK)
 		return B_FILE_ERROR;
 
-	BPrivate::Storage::rewind_attr_dir(fAttrFd);
-	return B_OK;
+	return _kern_rewind_attr_dir(fAttrFd);
 }
 
 
@@ -400,7 +409,6 @@ BNode::ReadAttrString(const char* name, BString* result) const
 BNode&
 BNode::operator=(const BNode& node)
 {
-	printf("BNode::operator= entry...\n");
 	// No need to do any assignment if already equal
 	if (*this == node)
 		return *this;
@@ -409,10 +417,8 @@ BNode::operator=(const BNode& node)
 	Unset();
 	// We have to manually dup the node, because R5::BNode::Dup()
 	// is not declared to be const (which IMO is retarded).
-	fFd = BPrivate::Storage::dup(node.fFd);
+	fFd = _kern_dup(node.fFd);
 	fCStatus = (fFd < 0) ? B_NO_INIT : B_OK ;
-
-	printf("BNode::operator= status: %d\n", fCStatus);
 
 	return *this;
 }
@@ -425,13 +431,15 @@ BNode::operator==(const BNode& node) const
 		return true;
 
 	if (fCStatus == B_OK && node.InitCheck() == B_OK) {
-		// Check if they're identical
-		BPrivate::Storage::Stat s1, s2;
-		if (GetStat(&s1) != B_OK)
+		// compare the node_refs
+		node_ref ref1, ref2;
+		if (GetNodeRef(&ref1) != B_OK)
 			return false;
-		if (node.GetStat(&s2) != B_OK)
+
+		if (node.GetNodeRef(&ref2) != B_OK)
 			return false;
-		return (s1.st_dev == s2.st_dev && s1.st_ino == s2.st_ino);
+
+		return (ref1 == ref2);
 	}
 
 	return false;
@@ -448,7 +456,7 @@ BNode::operator!=(const BNode& node) const
 int
 BNode::Dup()
 {
-	int fd = BPrivate::Storage::dup(fFd);
+	int fd = _kern_dup(fFd);
 
 	return (fd >= 0 ? fd : -1);
 		// comply with R5 return value
@@ -506,7 +514,7 @@ BNode::close_fd()
 		fAttrFd = -1;
 	}
 	if (fFd >= 0) {
-		close(fFd);
+		_kern_close(fFd);
 		fFd = -1;
 	}
 }
@@ -559,10 +567,10 @@ BNode::_SetTo(int fd, const char* path, bool traverse)
 	status_t error = (fd >= 0 || path ? B_OK : B_BAD_VALUE);
 	if (error == B_OK) {
 		int traverseFlag = (traverse ? 0 : O_NOTRAVERSE);
-		fFd = openat(fd, path, O_RDWR | O_CLOEXEC | traverseFlag, 0);
+		fFd = _kern_open(fd, path, O_RDWR | O_CLOEXEC | traverseFlag, 0);
 		if (fFd < B_OK && fFd != B_ENTRY_NOT_FOUND) {
 			// opening read-write failed, re-try read-only
-			fFd = openat(fd, path, O_RDONLY | O_CLOEXEC | traverseFlag, 0);
+			fFd = _kern_open(fd, path, O_RDONLY | O_CLOEXEC | traverseFlag, 0);
 		}
 		if (fFd < 0)
 			error = fFd;
@@ -590,7 +598,20 @@ BNode::_SetTo(int fd, const char* path, bool traverse)
 status_t
 BNode::_SetTo(const entry_ref* ref, bool traverse)
 {
-	return _SetTo(-1, ref->name, traverse);
+	if (ref == NULL || ref->name == NULL) {
+		Unset();
+		return (fCStatus = B_BAD_VALUE);
+	}
+
+	char path[B_PATH_NAME_LENGTH];
+	status_t error = _kern_entry_ref_to_path(ref->device, ref->directory,
+		ref->name, path, sizeof(path));
+	if (error != B_OK) {
+		Unset();
+		return (fCStatus = error);
+	}
+
+	return _SetTo(-1, path, traverse);
 }
 
 
@@ -610,7 +631,8 @@ BNode::set_stat(struct stat& stat, uint32 what)
 	if (fCStatus != B_OK)
 		return B_FILE_ERROR;
 
-	return BPrivate::Storage::set_stat(fFd, stat, what);
+	return _kern_write_stat(fFd, NULL, false, &stat, sizeof(struct stat),
+		what);
 }
 
 
@@ -633,13 +655,11 @@ BNode::InitAttrDir()
 
 
 status_t
-BNode::GetStat(struct stat* stat) const
+BNode::_GetStat(struct stat* stat) const
 {
-
-
 	return (fCStatus != B_OK)
 		? fCStatus
-		: BPrivate::Storage::get_stat(fFd, stat);
+		: _kern_read_stat(fFd, NULL, false, stat, sizeof(struct stat));
 }
 
 
@@ -647,7 +667,7 @@ status_t
 BNode::_GetStat(struct stat_beos* stat) const
 {
 	struct stat newStat;
-	status_t error = GetStat(&newStat);
+	status_t error = _GetStat(&newStat);
 	if (error != B_OK)
 		return error;
 
@@ -660,4 +680,8 @@ BNode::_GetStat(struct stat_beos* stat) const
 //	#pragma mark - symbol versions
 
 
-
+status_t
+BNode::GetStat(struct stat* stat) const
+{
+	return _GetStat(stat);
+}
