@@ -13,9 +13,11 @@
 
 #include <fcntl.h>
 #include <string.h>
-#include <dirent.h>
 
 #include <compat/sys/stat.h>
+#ifdef _WIN32
+#include <posix/compat/sys/stat.h>
+#endif
 
 #include <Directory.h>
 #include <Entry.h>
@@ -24,7 +26,15 @@
 #include <Path.h>
 #include <SymLink.h>
 
+#include <syscalls.h>
+
 #include "kernel_interface.h"
+
+#ifdef _WIN32
+// Windows defines CreateDirectory and CreateFile as macros, undefine them
+#undef CreateDirectory
+#undef CreateFile
+#endif
 
 
 BDirectory::BDirectory()
@@ -53,13 +63,14 @@ BDirectory::BDirectory(const entry_ref* ref)
 }
 
 
-BDirectory::BDirectory(const node_ref* nref)
-	:
-	fDirFd(-1),
-	fDir(NULL)
-{
-	SetTo(nref);
-}
+// Note: the node_ref constructor is not implemented in Cosmoe since it require BeFS
+// BDirectory::BDirectory(const node_ref* nref)
+// 	:
+// 	fDirFd(-1),
+// 	fDir(NULL)
+// {
+// 	SetTo(nref);
+// }
 
 
 BDirectory::BDirectory(const BEntry* entry)
@@ -114,12 +125,12 @@ BDirectory::~BDirectory()
 status_t
 BDirectory::SetTo(const entry_ref* ref)
 {
-	Unset();	
+	// open node
+	Unset();
 	char path[B_PATH_NAME_LENGTH];
 	status_t error = (ref ? B_OK : B_BAD_VALUE);
 	if (error == B_OK) {
-		error = BPrivate::Storage::entry_ref_to_path(ref, path,
-													 B_PATH_NAME_LENGTH);
+		error = _kern_entry_ref_to_path(ref->device, ref->directory, ref->name, path, B_PATH_NAME_LENGTH);
 	}
 	if (error == B_OK)
 		error = SetTo(path);
@@ -128,18 +139,19 @@ BDirectory::SetTo(const entry_ref* ref)
 }
 
 
-status_t
-BDirectory::SetTo(const node_ref* nref)
-{
-	Unset();
-	status_t error = (nref ? B_OK : B_BAD_VALUE);
-	if (error == B_OK) {
-		entry_ref ref(nref->device, nref->node, ".");
-		error = SetTo(&ref);
-	}
-	set_status(error);
-	return error;
-}
+// Note: the node_ref SetTo is not implemented in Cosmoe since it would require BeFS
+// status_t
+// BDirectory::SetTo(const node_ref* nref)
+// {
+// 	Unset();
+// 	status_t error = (nref ? B_OK : B_BAD_VALUE);
+// 	if (error == B_OK) {
+// 		entry_ref ref(nref->device, nref->node, ".");
+// 		error = SetTo(&ref);
+// 	}
+// 	set_status(error);
+// 	return error;
+// }
 
 
 status_t
@@ -172,8 +184,9 @@ BDirectory::SetTo(const char* path)
 	if (!path)
 		return (fCStatus = B_BAD_VALUE);
 
-	if (path && strlen(path) > 256)
-		return (fCStatus = B_NAME_TOO_LONG);
+	status_t pathError = BPrivate::Storage::check_path_name(path);
+	if (pathError != B_OK)
+		return (fCStatus = pathError);
 
 	struct stat path_stat;
 	int exists = (stat(path, &path_stat) == 0);
@@ -186,31 +199,25 @@ BDirectory::SetTo(const char* path)
 	int newDirFd = -1;
 	status_t result = BPrivate::Storage::open_dir(path, newDirFd, &fDir);
 	if (result == B_OK) {
-		// // We have to take care that BNode doesn't stick to a symbolic link.
-		// // open_dir() does always traverse those. Therefore we open the FD for
-		// // BNode (without the O_NOTRAVERSE flag).
-		// int fd = -1;
-		// result = BPrivate::Storage::open(path, O_RDWR, fd, true);
-		// if (result == B_OK) {
-		// 	result = set_fd(fd);
-		// 	printf("set_fd result is %d\n", result);
-		// 	if (result != B_OK)
-		// 		BPrivate::Storage::close(fd);
-		// }
-		// 	else
-		// {
-		// 	printf("open result is %d\n", result);
-		// }
-		// if (result == B_OK)
-		fDirFd = newDirFd;
-		result = set_fd(newDirFd);
-		//printf("BDirectory::SetTo BNode set_fd result: %d\n", result);
-		// else
-		// 	BPrivate::Storage::close_dir(newDirFd);
+		// BNode APIs (GetStat/GetNodeRef) use the base fd, so keep a duplicated
+		// node fd alongside the directory stream fd.
+		int nodeFd = -1;
+		result = BPrivate::Storage::dup_dir(newDirFd, nodeFd);
+		if (result == B_OK) {
+			result = set_fd(nodeFd);
+			if (result != B_OK)
+				BPrivate::Storage::close_dir(nodeFd);
+		}
+
+		if (result == B_OK) {
+			fDirFd = newDirFd;
+		} else if (fDir != NULL) {
+			::closedir(fDir);
+			fDir = NULL;
+		}
 	} 
 	// finally set the BNode status
 	set_status(result);
-	//printf("bdirectory::SetTo result 2 is %d, dirfd: %d\n", result, fDirFd);
 	return result;
 }
 
@@ -242,6 +249,11 @@ BDirectory::SetTo(const BDirectory* dir, const char* path)
 status_t
 BDirectory::GetEntry(BEntry* entry) const
 {
+	if (!entry)
+		return B_BAD_VALUE;
+	if (InitCheck() != B_OK)
+		return B_NO_INIT;
+
 	char output[B_PATH_NAME_LENGTH];
 	if (BPrivate::Storage::dir_to_path(fDirFd, output, sizeof(output)-1) == B_OK) {
 		return entry->SetTo(output);
@@ -368,6 +380,9 @@ BDirectory::Contains(const BEntry* entry, int32 nodeFlags) const
 status_t
 BDirectory::GetNextEntry(BEntry* entry, bool traverse)
 {
+	if (entry == NULL)
+		return B_BAD_VALUE;
+
 	if (InitCheck() != B_OK)
 		return B_FILE_ERROR;
 
@@ -379,12 +394,12 @@ BDirectory::GetNextEntry(BEntry* entry, bool traverse)
 		if ((strcmp(ents->d_name, ".") == 0) || (strcmp(ents->d_name, "..") == 0))
 			continue;
 		
-		return entry->SetTo(this, ents->d_name, false);
+		return entry->SetTo(this, ents->d_name, traverse);
 	}
 
 	return B_ENTRY_NOT_FOUND;
-
 }
+
 
 /*!	\brief Returns the BDirectory's next entry as an entry_ref.
 	Unlike GetNextDirents() this method ignores the entries "." and "..".
@@ -436,6 +451,7 @@ BDirectory::GetNextRef(entry_ref* ref)
 	return ref->set_name(dirPath);
 }
 
+
 /*!	\brief Returns the BDirectory's next entries as dirent structures.
 	Unlike GetNextEntry() and GetNextRef(), this method returns also
 	the entries "." and "..".
@@ -463,7 +479,7 @@ BDirectory::GetNextDirents(dirent* buf, size_t bufSize, int32 count)
 		return B_BAD_VALUE;
 	if (InitCheck() != B_OK)
 		return B_FILE_ERROR;
-	return BPrivate::Storage::read_dir(fDirFd, &fDir, buf, bufSize, count);
+	return _kern_read_dir(fDirFd, &fDir, buf, bufSize, count);
 }
 
 
@@ -472,7 +488,7 @@ BDirectory::Rewind()
 {
 	if (InitCheck() != B_OK)
 		return B_FILE_ERROR;
-	return BPrivate::Storage::rewind_dir(fDir);
+	return _kern_rewind_dir(fDir);
 }
 
 
@@ -504,6 +520,8 @@ BDirectory::CreateDirectory(const char* path, BDirectory* dir)
 
 	// get the actual (absolute) path using BEntry's help
 	BEntry entry;
+
+	// init the supplied BDirectory
 	if (InitCheck() == B_OK && !BPrivate::Storage::is_absolute_path(path))
 		entry.SetTo(this, path);
 	else
@@ -513,7 +531,8 @@ BDirectory::CreateDirectory(const char* path, BDirectory* dir)
 	if (error == B_OK)
 		error = entry.GetPath(&realPath);
 	if (error == B_OK)
-		error = BPrivate::Storage::create_dir(realPath.Path());
+		error = _kern_create_dir(-1, realPath.Path(),
+			(S_IRWXU | S_IRWXG | S_IRWXO) & ~__gUmask);
 	if (error == B_OK && dir)
 		error = dir->SetTo(realPath.Path());
 
@@ -552,6 +571,8 @@ BDirectory::CreateSymLink(const char* path, const char* linkToPath,
 
 	// get the actual (absolute) path using BEntry's help
 	BEntry entry;
+
+	// init the supplied BSymLink
 	if (InitCheck() == B_OK && !BPrivate::Storage::is_absolute_path(path))
 		entry.SetTo(this, path);
 	else
@@ -572,26 +593,21 @@ BDirectory::CreateSymLink(const char* path, const char* linkToPath,
 BDirectory&
 BDirectory::operator=(const BDirectory& dir)
 {
-	//printf("\nBDirectory::operator= entry...\n");
 	if (&dir != this) {	// no need to assign us to ourselves
 		Unset();
 		if (dir.InitCheck() == B_OK) {
-			//printf("\nBDirectory::operator= InitCheck 1 ok...\n");
 			*((BNode*)this) = dir;
 			if (InitCheck() == B_OK) {
-				//printf("\nBDirectory::operator= InitCheck 2 ok...\n");
 				// duplicate the file descriptor
 				status_t status = BPrivate::Storage::dup_dir(dir.fDirFd, fDirFd);
 				if (status == B_OK) {
-					printf("\nBDirectory::operator= dup ok...\n");
 					// Cosmoe: Create new DIR* from duplicated fd using fdopendir
-//#if !defined(_WIN32)
+#if !defined(_WIN32)
 					fDir = fdopendir(fDirFd);
-//#else
-//					fDir = BPrivate::Storage::fdopendir(fDirFd);
-//#endif
+#else
+					fDir = BPrivate::Storage::fdopendir(fDirFd);
+#endif
 					if (fDir == NULL) {
-						//printf("\nBDirectory::operator= error fDir is NULL\n");
 						status = B_ENTRY_NOT_FOUND;
 						Unset();
 					}
@@ -602,38 +618,7 @@ BDirectory::operator=(const BDirectory& dir)
 			}
 		}
 	}
-	//printf("\nBDirectory::operator= success...\n");
 	return *this;
-}
-
-
-/*
-BDirectory&
-BDirectory::operator=(const BDirectory& dir)
-{
-	if (&dir != this) {	// no need to assign us to ourselves
-		Unset();
-		if (dir.InitCheck() == B_OK) {
-			*((BNode*)this) = dir;
-			if (InitCheck() == B_OK) {
-				// duplicate the file descriptor
-				status_t status = BPrivate::Storage::dup_dir(dir.fDirFd, fDirFd);
-				if (status != B_OK)
-					Unset();
-				set_status(status);
-			}
-		}
-	}
-	return *this;
-}
-
-*/
-
-
-status_t
-BDirectory::GetStatFor(const char* path, struct stat* st) const
-{
-	return _GetStatFor(path, st);
 }
 
 
@@ -750,7 +735,7 @@ create_directory(const char* path, mode_t mode)
 				return B_NOT_A_DIRECTORY;
 		} else {
 			// it doesn't exist -- create it
-			error = BPrivate::Storage::create_dir(dirPath.Path(), mode);
+			error = _kern_create_dir(-1, dirPath.Path(), mode & ~__gUmask);
 			if (error != B_OK)
 				return error;
 		}
@@ -762,3 +747,8 @@ create_directory(const char* path, mode_t mode)
 // #pragma mark - symbol versions
 
 
+status_t
+BDirectory::GetStatFor(const char* path, struct stat* st) const
+{
+	return _GetStatFor(path, st);
+}
