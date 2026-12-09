@@ -9,6 +9,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <dirent.h>
+
 #include <SupportDefs.h>
 
 #include <Statable.h>
@@ -34,6 +35,10 @@ struct entry_ref {
 			dev_t				device;
 			ino_t				directory;
 			char*				name;
+				// Cosmoe: the entry's absolute path, not just its leaf
+				// name as on Haiku, since Linux can't find a directory from
+				// its node. For a name to show, use BPath(&ref).Leaf() or
+				// BEntry::GetName(), which work on Haiku as well.
 };
 
 
@@ -97,17 +102,18 @@ private:
 									bool traverse);
 			status_t			_SetName(const char* name);
 
-			status_t			_Rename(BEntry& target, bool clobber);
-
 			void				_Dump(const char* name = NULL);
 
 			status_t			_GetStat(struct stat* stat) const;
 	virtual status_t			_GetStat(struct stat_beos* stat) const;
 
 private:
-			DIR*				fDir;   // Cosmoe
+			/*! The entry's parent directory. */
+			DIR*				fDir;
+
 			int					fDirFd;
 			char*				fName;
+			char*				fPath;
 			status_t			fCStatus;
 
 			uint32				_reserved[4];

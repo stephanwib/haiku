@@ -7,6 +7,11 @@
  *		Ingo Weinhold, bonefish@users.sf.net
  */
 
+#define DEBUG_ENTRY_REF 0
+
+#if DEBUG_ENTRY_REF
+#include <execinfo.h>
+#endif
 
 #include <Entry.h>
 
@@ -18,20 +23,47 @@
 #include <unistd.h>
 
 #include <compat/sys/stat.h>
+#ifdef _WIN32
+#include <posix/compat/sys/stat.h>
+#endif
 
 #include <Directory.h>
 #include <Path.h>
 #include <SymLink.h>
+
 #include "kernel_interface.h"
+#include <syscalls.h>
+
 #include "storage_support.h"
 
 #include <limits.h>
 
 
+#if !defined(_WIN32)
+extern DIR* opendirfd(int fd);
+#endif
+
+
 using namespace std;
 
+static const char*
+entry_leaf_name(const char* path)
+{
+	if (path == NULL)
+		return NULL;
+
+	const char* leaf = strrchr(path, '/');
+	if (leaf == NULL)
+		return path;
+
+	if (leaf == path && leaf[1] == '\0')
+		return path;
+
+	return leaf + 1;
+}
+
 // SYMLINK_MAX is needed by B_SYMLINK_MAX
-// I don't know, why it isn't defined.
+// I don't know why it isn't defined.
 #ifndef SYMLINK_MAX
 #define SYMLINK_MAX (16)
 #endif
@@ -63,8 +95,8 @@ using namespace std;
 	And we throw most of the above logic out, because only the Be filesystem works like that.
 	It has an index by device and inode.  But we can't throw the baby out with the
 	bathwater either -- we need the source compatability, and entry_ref is used all over
-	the place in Be/Haiku.  So we store a path in the entry_ref to make it all work
-	as well as we can.  Device and directory are accurate, but not really used.
+	the place in Be/Haiku.  So we store a full path in the entry_ref to make it all work
+	as well as we can.  Device and directory are accurate, when possible, but not really used.
 */
 
 
@@ -76,6 +108,7 @@ entry_ref::entry_ref()
 	name(NULL)
 {
 }
+
 
 /*! \brief Creates an entry_ref initialized to the given file name in the given
 	directory on the given device.
@@ -124,16 +157,48 @@ entry_ref::set_name(const char* name)
 	if (name == NULL) {
 		this->name = NULL;
 	} else {
-		if (strchr(name, '/') == NULL) {
-			printf("WARNING: setting entry_ref from relative path\n");
-			printf("relative path: %s\n", name);
+		const char* nameToStore = name;
+		char* absoluteName = NULL;
+
+		// If the caller passes a dot-relative path (./... or ../...),
+		// make it absolute to avoid ambiguous entry_refs.
+		if (name[0] == '.' && (name[1] == '\0' || name[1] == '/'
+				|| (name[1] == '.' && (name[2] == '\0' || name[2] == '/')))) {
+			char cwd[PATH_MAX];
+			if (getcwd(cwd, sizeof(cwd)) != NULL) {
+				size_t cwdLen = strlen(cwd);
+				size_t nameLen = strlen(name);
+				bool addSlash = !(cwdLen == 1 && cwd[0] == '/');
+				size_t total = cwdLen + (addSlash ? 1 : 0) + nameLen + 1;
+
+				absoluteName = (char*)malloc(total);
+				if (absoluteName == NULL)
+					return B_NO_MEMORY;
+
+				strcpy(absoluteName, cwd);
+				if (addSlash)
+					strcat(absoluteName, "/");
+				strcat(absoluteName, name);
+				nameToStore = absoluteName;
+			}
 		}
 
-		this->name = strdup(name);
+		if (!BPrivate::Storage::is_absolute_path(nameToStore)) {
+			printf("WARNING: setting entry_ref from relative path\n");
+			printf("relative path: %s\n", nameToStore);
+#if DEBUG_ENTRY_REF
+			fprintf(stderr, "entry_ref::set_name stack trace:\n");
+			void* stack[32];
+			size_t depth = backtrace(stack, 32);
+			backtrace_symbols_fd(stack, depth, STDERR_FILENO);
+#endif
+		}
+
+		this->name = strdup(nameToStore);
+		free(absoluteName);
 		if (!this->name)
 			return B_NO_MEMORY;
 	}
-
 
 	return B_OK;
 }
@@ -142,8 +207,6 @@ entry_ref::set_name(const char* name)
 bool
 entry_ref::operator==(const entry_ref& ref) const
 {
-	//printf("this %ld, %ld, %s\n", device, directory, name);
-	//printf("ref %ld, %ld, %s\n", ref.device, ref.directory, ref.name);
 	return (device == ref.device
 		&& directory == ref.directory
 		&& (name == ref.name
@@ -254,6 +317,7 @@ BEntry::BEntry(const entry_ref* ref, bool traverse)
 	SetTo(ref, traverse);
 }
 
+
 //! Creates a BEntry initialized to the given path.
 /*!	If \a path is relative, it will
 	be reckoned off the current working directory. If \a path refers to a symlink and
@@ -274,6 +338,7 @@ BEntry::BEntry(const char* path, bool traverse)
 {
 	SetTo(path, traverse);
 }
+
 
 //! Creates a copy of the given BEntry.
 /*! \param entry the entry to be copied
@@ -312,39 +377,13 @@ BEntry::Exists() const
 }
 
 
-/*! \brief Fills in a stat structure for the entry. The information is copied into
-	the \c stat structure pointed to by \a result.
-	
-	\b NOTE: The BStatable object does not cache the stat structure; every time you 
-	call GetStat(), fresh stat information is retrieved.
-	
-	\param result pointer to a pre-allocated structure into which the stat information will be copied
-	\return
-	- \c B_OK - Success
-	- "error code" - Failure
-*/
-status_t
-BEntry::GetStat(struct stat *result) const
-{
-	if (fCStatus != B_OK)
-		return B_NO_INIT;
-
-	BPath path;
-	status_t status = this->GetPath(&path);
-	if (status < 0)
-		return status;
-		
-	return BPrivate::Storage::get_stat(path.Path(), result);
-}
-
-
 const char*
 BEntry::Name() const
 {
 	if (fCStatus != B_OK)
 		return NULL;
 
-	return fName;
+	return entry_leaf_name(fName);
 }
 
 
@@ -371,31 +410,64 @@ BEntry::SetTo(const BDirectory* dir, const char* path, bool traverse)
 	Unset();
 
 	if (dir->InitCheck() != B_OK)
-		fCStatus = B_BAD_VALUE;
+		return (fCStatus = B_BAD_VALUE);
 
-	fCStatus = B_OK;
+	char* parentPath = NULL;
+	char* leafPath = NULL;
+	const char* relativePath = path ? path : ".";
+	fCStatus = BPrivate::Storage::split_path(relativePath, parentPath, leafPath);
 
-	// get the dir's path
-	char rootPath[B_PATH_NAME_LENGTH];
-	fCStatus = BPrivate::Storage::dir_to_path(dir->get_fd(), rootPath,
-										   B_PATH_NAME_LENGTH);
-	// Concatenate our two path strings together
-	if (fCStatus == B_OK && path) {
-		// The concatenated strings must fit into our buffer.
-		if (strlen(rootPath) + strlen(path) + 2 > B_PATH_NAME_LENGTH)
-			fCStatus = B_NAME_TOO_LONG;
-		else {
-			strcat(rootPath, "/");
-			strcat(rootPath, path);
+	bool openedParentDir = false;
+	int dirFd = -1;
+	if (fCStatus == B_OK && strcmp(parentPath, ".") != 0) {
+		dirFd = _kern_open(dir->get_fd(), parentPath, O_RDONLY, 0);
+		if (dirFd < 0) {
+			fCStatus = dirFd;
+		} else {
+#if !defined(_WIN32)
+			fDir = opendirfd(dirFd);
+#else
+			fDir = BPrivate::Storage::fdopendir(dirFd);
+#endif
+			if (fDir == NULL) {
+				fCStatus = (errno != 0 ? errno : B_ERROR);
+				_kern_close(dirFd);
+			} else {
+				openedParentDir = true;
+			}
 		}
 	}
-	// set the resulting path
-	if (fCStatus == B_OK)
-		SetTo(rootPath, traverse);
 
+	if (fCStatus == B_OK) {
+ 		if (!openedParentDir) {
+			fCStatus = BPrivate::Storage::dup_dir(dir->get_fd(), dirFd);
+		}
+		if (fCStatus == B_OK && !openedParentDir) {
+#if !defined(_WIN32)
+			fDir = opendirfd(dirFd);
+#else
+			fDir = BPrivate::Storage::fdopendir(dirFd);
+#endif
+			if (fDir == NULL) {
+				fCStatus = (errno != 0 ? errno : B_ERROR);
+				_kern_close(dirFd);
+			}
+		}
+		if (fCStatus == B_OK) {
+			fCStatus = _SetTo(dirFd, leafPath, traverse);
+			if (fCStatus != B_OK && fDir != NULL) {
+				::closedir(fDir);
+				fDir = NULL;
+			}
+		}
+	}
+
+	delete[] parentPath;
+	delete[] leafPath;
 	return fCStatus;
 }
-				  
+
+
 /*! \brief Reinitializes the BEntry to the entry_ref, resolving symlinks if
 	traverse is true
 
@@ -412,10 +484,10 @@ BEntry::SetTo(const entry_ref* ref, bool traverse)
 
 	char path[B_PATH_NAME_LENGTH];
 
-	fCStatus = BPrivate::Storage::entry_ref_to_path(ref, path,
-													B_PATH_NAME_LENGTH);
+	fCStatus = _kern_entry_ref_to_path(ref->device, ref->directory, ref->name, path, B_PATH_NAME_LENGTH);
 	return (fCStatus == B_OK) ? SetTo(path, traverse) : fCStatus ;
 }
+
 
 /*! \brief Reinitializes the BEntry object to the path, resolving symlinks if
 	traverse is true
@@ -458,22 +530,23 @@ void
 BEntry::Unset()
 {
 	// Cosmoe: close the directory pointer
-	if (fDir)
+	if (fDir) {
 		::closedir(fDir);
-
-	// Close the directory fd
-	if (fDirFd >= 0) {
-		BPrivate::Storage::close_dir(fDirFd);
+		fDir = NULL;
 	}
-	
+
+	// Close the directory
+	if (fDirFd >= 0)
+		_kern_close(fDirFd);
+
 	// Free our leaf name
 	free(fName);
 
-	fDir = NULL;
 	fDirFd = -1;
 	fName = NULL;
 	fCStatus = B_NO_INIT;
 }
+
 
 /*! \brief Gets an entry_ref structure for the BEntry.
 
@@ -483,8 +556,6 @@ BEntry::Unset()
 	- "error code" - Failure
 
  */
-
-
 status_t
 BEntry::GetRef(entry_ref* ref) const
 {
@@ -495,96 +566,49 @@ BEntry::GetRef(entry_ref* ref) const
 		return B_BAD_VALUE;
 
 	struct stat st;
-	status_t error = BPrivate::Storage::get_stat(fDirFd, &st);
+	status_t error = _kern_read_stat(fDirFd, NULL, false, &st,
+		sizeof(struct stat));
+	char output[B_PATH_NAME_LENGTH];
 	if (error == B_OK) {
-		char output[B_PATH_NAME_LENGTH];
 		error = BPrivate::Storage::dir_to_path(fDirFd, output, sizeof(output)-1);
-		if (error == B_OK) {
+	}
+	if (error == B_OK) {
+		if (!(strcmp(output, "/") == 0 && strcmp(fName, ".") == 0)) {
 			if (strcmp(output, "/") != 0)
 				strlcat(output, "/", B_PATH_NAME_LENGTH);
 			strlcat(output, fName, B_PATH_NAME_LENGTH);
-			ref->device = st.st_dev;
-			ref->directory = st.st_ino;
-			error = ref->set_name(output);
 		}
+		ref->device = st.st_dev;
+		ref->directory = st.st_ino;
+		error = ref->set_name(output);
 	}
 	return error;
 }
 
 
-/*
 status_t
-BEntry::GetRef(entry_ref* ref) const
+BEntry::GetPath(BPath* path) const
 {
 	if (fCStatus != B_OK)
 		return B_NO_INIT;
 
-	if (ref == NULL)
+	if (path == NULL || fDirFd < 0)
 		return B_BAD_VALUE;
 
-	struct stat st;
-	status_t error = BPrivate::Storage::get_stat(fDirFd, &st);
-	if (error == B_OK) {
-		char output[B_PATH_NAME_LENGTH];
-		error = BPrivate::Storage::dir_to_path(fDirFd, output, sizeof(output)-1);
-		if (error == B_OK) {
-			strlcat(output, "/", B_PATH_NAME_LENGTH);
+	char output[B_PATH_NAME_LENGTH];
+
+	if (BPrivate::Storage::dir_to_path(fDirFd, output, sizeof(output)-1) == B_OK) {
+		if (!(strcmp(output, "/") == 0 && strcmp(fName, ".") == 0)) {
+			if (strcmp(output, "/") != 0)
+				strlcat(output, "/", B_PATH_NAME_LENGTH);
+
 			strlcat(output, fName, B_PATH_NAME_LENGTH);
-			ref->device = st.st_dev;
-			ref->directory = st.st_ino;
-			error = ref->set_name(output);
 		}
-	}
-	return error;
-}
-*/
-
-/*
-status_t
-BEntry::GetPath(BPath* path) const
-{
-	if (fCStatus != B_OK)
-		return B_NO_INIT;
-
-	if (path == NULL || fDirFd < 0)
-		return B_BAD_VALUE;
-
-	char output[B_PATH_NAME_LENGTH];
-
-	if (BPrivate::Storage::dir_to_path(fDirFd, output, sizeof(output)-1) == B_OK) {
-		strlcat(output, "/", B_PATH_NAME_LENGTH);
-		strlcat(output, fName, B_PATH_NAME_LENGTH);
 		return path->SetTo(output);
 	}
 
 	return B_ENTRY_NOT_FOUND;
 }
-*/
-
-
-status_t
-BEntry::GetPath(BPath* path) const
-{
-	if (fCStatus != B_OK)
-		return B_NO_INIT;
-
-	if (path == NULL || fDirFd < 0)
-		return B_BAD_VALUE;
-
-	char output[B_PATH_NAME_LENGTH];
-
-	if (BPrivate::Storage::dir_to_path(fDirFd, output, sizeof(output)-1) == B_OK) {
-		if (strcmp(output, "/") != 0)
-			strlcat(output, "/", B_PATH_NAME_LENGTH);
-
-		strlcat(output, fName, B_PATH_NAME_LENGTH);
-		return path->SetTo(output);
-	}
-
-	return B_ENTRY_NOT_FOUND;
-}
-
-
 
 /*! \brief Gets the parent of the BEntry as another BEntry.
 
@@ -630,23 +654,27 @@ status_t BEntry::GetParent(BEntry* entry) const
 	if (entry == NULL)
 		return B_BAD_VALUE;
 
-	char parentPath[B_PATH_NAME_LENGTH];
-	status_t status = BPrivate::Storage::dir_to_path(fDirFd, parentPath, B_PATH_NAME_LENGTH);
-	if (status == B_OK) {
-		// check whether we are the root directory
-		// It is sufficient to check whether our path is "/".
-		if (strcmp(parentPath, "/") == 0)
-			return B_ENTRY_NOT_FOUND;
-		
-		entry->SetTo(parentPath);
-		return entry->InitCheck();
+	BPath path;
+	status_t status = GetPath(&path);
+	if (status != B_OK) {
+		entry->Unset();
+		return status;
 	}
-	
-	// If we get this far, an error occured, so we Unset() the
-	// argument as dictated by the BeBook
-	entry->Unset();
+
+	BPath parentPath;
+	status = path.GetParent(&parentPath);
+	if (status != B_OK) {
+		entry->Unset();
+		return status;
+	}
+
+	status = entry->SetTo(parentPath.Path());
+	if (status != B_OK)
+		entry->Unset();
+
 	return status;
 }
+
 
 /*! \brief Gets the parent of the BEntry as a BDirectory. 
 
@@ -661,29 +689,33 @@ status_t BEntry::GetParent(BEntry* entry) const
 status_t
 BEntry::GetParent(BDirectory* dir) const
 {
-	// check parameter and initialization
+	// check initialization and parameter
 	if (fCStatus != B_OK)
 		return B_NO_INIT;
 	if (dir == NULL)
 		return B_BAD_VALUE;
 
-	char parentPath[B_PATH_NAME_LENGTH];
-	status_t status = BPrivate::Storage::dir_to_path(fDirFd, parentPath, B_PATH_NAME_LENGTH);
-	if (status == B_OK) {
-		// check whether we are the root directory
-		// It is sufficient to check whether our path is "/".
-		if (strcmp(parentPath, "/") == 0)
-			return B_ENTRY_NOT_FOUND;
-		
-		dir->SetTo(parentPath);
-		return dir->InitCheck();
+	BPath path;
+	status_t status = GetPath(&path);
+	if (status != B_OK) {
+		dir->Unset();
+		return status;
 	}
-	
-	// If we get this far, an error occured, so we Unset() the
-	// argument as dictated by the BeBook
-	dir->Unset();
+
+	BPath parentPath;
+	status = path.GetParent(&parentPath);
+	if (status != B_OK) {
+		dir->Unset();
+		return status;
+	}
+
+	status = dir->SetTo(parentPath.Path());
+	if (status != B_OK)
+		dir->Unset();
+
 	return status;
 }
+
 
 /*! \brief Gets the name of the entry's leaf.
 
@@ -703,7 +735,7 @@ BEntry::GetName(char* buffer) const
 	if (buffer == NULL)
 		return B_BAD_VALUE;
 
-	strcpy(buffer, fName);
+	strcpy(buffer, Name());
 	return B_OK;
 }
 
@@ -751,8 +783,8 @@ BEntry::Rename(const char* path, bool clobber)
 	if (status == B_OK && !clobber) {
 		// We're not supposed to kill an already-existing file,
 		// so we'll try to figure out if it exists by stat()ing it.
-		BPrivate::Storage::Stat s;
-		status = BPrivate::Storage::get_stat(path, &s);
+		struct stat s;
+		status = _kern_read_stat(-1, path, false, &s, sizeof(struct stat));
 		if (status == B_OK)
 			status = B_FILE_EXISTS;
 		else if (status == B_ENTRY_NOT_FOUND)
@@ -763,7 +795,7 @@ BEntry::Rename(const char* path, bool clobber)
 		BPath oldPath;
 		status = GetPath(&oldPath);
 		if (status == B_OK) {
-			status = BPrivate::Storage::rename(oldPath.Path(), path);
+			status = _kern_rename(-1, oldPath.Path(), -1, path);
 			if (status == B_OK)
 				status = SetTo(path, false);
 		}
@@ -839,14 +871,10 @@ BEntry::Remove()
 	if (fCStatus != B_OK)
 		return B_NO_INIT;
 
-	BPath path;
-	status_t status;
+	if (IsDirectory())
+		return _kern_remove_dir(fDirFd, fName);
 
-	status = GetPath(&path);
-	if (status != B_OK)
-		return status;
-		
-	return BPrivate::Storage::remove(path.Path());
+	return _kern_unlink(fDirFd, fName);
 }
 
 
@@ -880,6 +908,7 @@ BEntry::operator==(const BEntry& item) const
 
 }
 
+
 /*! \brief	Returns false if the BEntry and \c item refer to the same entry or
 			if they are both uninitialized.
 			
@@ -902,7 +931,7 @@ BEntry::operator=(const BEntry& item)
 
 	Unset();
 	if (item.fCStatus == B_OK) {
-		fCStatus = BPrivate::Storage::dup_dir(item.fDirFd, fDirFd);
+		fDirFd = _kern_dup(item.fDirFd);
 		if (fDirFd >= 0)
 			fCStatus = _SetName(item.fName);
 		else
@@ -939,15 +968,9 @@ BEntry::set_stat(struct stat& st, uint32 what)
 {
 	if (fCStatus != B_OK)
 		return B_FILE_ERROR;
-	
-	BPath path;
-	status_t status;
-	
-	status = GetPath(&path);
-	if (status != B_OK)
-		return status;
-	
-	return BPrivate::Storage::set_stat(path.Path(), st, what);
+
+	return _kern_write_stat(fDirFd, fName, false, &st, sizeof(struct stat),
+		what);
 }
 
 
@@ -988,7 +1011,19 @@ BEntry::_SetTo(int dirFD, const char* path, bool traverse)
 	struct dirent* entry = dirEntry.dirent();
 	bool isConcrete = (BPrivate::Storage::find_dir(dirFD, &fDir, path, entry,
 											sizeof(dirEntry)) == B_OK);
-	if (traverse && isConcrete && false) {	// Cosmoe: this traversal code is broken
+	if (traverse && isConcrete) {
+		struct stat st;
+		status_t statError = _kern_read_stat(dirFD, path, false, &st,
+			sizeof(struct stat));
+		if (statError == B_OK && !S_ISLNK(st.st_mode)) {
+			fDirFd = _kern_dup(dirFD);
+			if (fDirFd < 0)
+				return errno;
+			return _SetName(path);
+		}
+		if (statError != B_OK)
+			return statError;
+
 		// Though the link traversing strategy is iterative, we introduce
 		// some recursion, since we are using BSymLink, which may be
 		// (currently is) implemented using BEntry. Nevertheless this is
@@ -1038,9 +1073,14 @@ BEntry::_SetTo(int dirFD, const char* path, bool traverse)
 					int newDirFd = -1;
 					error = BPrivate::Storage::open_dir(dirPath.Path(), newDirFd, NULL);
 					if (error == B_OK) {
-						// If we are successful, we are responsible for the
-						// supplied FD. Thus we close it.
-						BPrivate::Storage::close_dir(dirFD);
+						// The search DIR* only served lookup. Close it before
+						// swapping to the resolved parent directory fd.
+						if (fDir != NULL) {
+							::closedir(fDir);
+							fDir = NULL;
+						} else {
+							BPrivate::Storage::close_dir(dirFD);
+						}
 						dirFD = -1;
 						fDirFd = newDirFd;
 						// handle "/", which has a "" Leaf()
@@ -1053,8 +1093,12 @@ BEntry::_SetTo(int dirFD, const char* path, bool traverse)
 			}
 		}	// getting the dir path for the FD
 	} else {
-		// don't traverse: either the flag is not set or the entry is abstract
-		fDirFd = dirFD;
+		// don't traverse: either the flag is not set or the entry is abstract.
+		// Keep a stable duplicate of the parent directory fd for later stat/path
+		// queries instead of reusing the stream-backed fd directly.
+		fDirFd = _kern_dup(dirFD);
+		if (fDirFd < 0)
+			return errno;
 		_SetName(path);
 	}
 	return error;
@@ -1102,7 +1146,17 @@ BEntry::_Dump(const char* name)
 	}
 
 	printf("fCStatus == %" B_PRId32 "\n", fCStatus);
-		
+
+	struct stat st;
+	if (fDirFd != -1
+		&& _kern_read_stat(fDirFd, NULL, false, &st,
+				sizeof(struct stat)) == B_OK) {
+		printf("dir.device == %" B_PRIdDEV "\n", st.st_dev);
+		printf("dir.inode  == %" B_PRIdINO "\n", st.st_ino);
+	} else {
+		printf("dir == NullFd\n");
+	}
+
 	printf("leaf == '%s'\n", fName);
 	printf("\n");
 
@@ -1114,8 +1168,8 @@ BEntry::_GetStat(struct stat* st) const
 {
 	if (fCStatus != B_OK)
 		return B_NO_INIT;
-//FIXME COSMOE
-	return B_ERROR; // _kern_read_stat(fDirFd, fName, false, st, sizeof(struct stat));
+
+	return _kern_read_stat(fDirFd, fName, false, st, sizeof(struct stat));
 }
 
 
@@ -1171,4 +1225,11 @@ operator<(const entry_ref& a, const entry_ref& b)
 }
 
 
+// #pragma mark - symbol versions
 
+
+status_t
+BEntry::GetStat(struct stat* st) const
+{
+	return _GetStat(st);
+}
