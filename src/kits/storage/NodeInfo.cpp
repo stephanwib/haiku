@@ -173,8 +173,8 @@ BNodeInfo::GetIcon(BBitmap* icon, icon_size which) const
 	if (icon->InitCheck() != B_OK)
 		return B_BAD_VALUE;
 
-	if ((icon->Flags() & B_BITMAP_HIDPI) != 0)
-		iconWidth *= 2;
+//	if ((icon->Flags() & B_BITMAP_HIDPI) != 0)
+//		iconWidth *= 2;
 
 	BRect bounds(0, 0, iconWidth - 1, iconWidth - 1);
 	if (icon->Bounds() != bounds)
