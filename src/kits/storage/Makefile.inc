@@ -40,6 +40,7 @@ SRCS+=  CreateChildJob.cpp DefragmentJob.cpp DeleteChildJob.cpp InitializeJob.cp
 
 # Issues:
 
+CPPFLAGS+= -I${.CURDIR}/../../../headers
 CPPFLAGS+= -I${.CURDIR}/../../../headers/posix
 CPPFLAGS+= -I${.CURDIR}/../../kits/storage -I${.CURDIR}/../../kits/storage/disk_device \
            -I${.CURDIR}/../../kits/storage/disk_device/jobs
