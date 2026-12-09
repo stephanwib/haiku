@@ -13,7 +13,7 @@
 #include <new>
 #include <string.h>
 
-#include <MimeTypes.h>
+#include <private/headers/storage/MimeTypes.h>
 #include <Bitmap.h>
 #include <Entry.h>
 #include <IconUtils.h>
