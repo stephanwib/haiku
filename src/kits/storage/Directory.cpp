@@ -14,6 +14,8 @@
 #include <fcntl.h>
 #include <string.h>
 
+#include <stdio.h>
+
 #include <compat/sys/stat.h>
 #ifdef _WIN32
 #include <posix/compat/sys/stat.h>
@@ -140,18 +142,21 @@ BDirectory::SetTo(const entry_ref* ref)
 
 
 // Note: the node_ref SetTo is not implemented in Cosmoe since it would require BeFS
-// status_t
-// BDirectory::SetTo(const node_ref* nref)
-// {
-// 	Unset();
-// 	status_t error = (nref ? B_OK : B_BAD_VALUE);
-// 	if (error == B_OK) {
-// 		entry_ref ref(nref->device, nref->node, ".");
-// 		error = SetTo(&ref);
-// 	}
-// 	set_status(error);
-// 	return error;
-// }
+status_t
+BDirectory::SetTo(const node_ref* nref)
+{
+	Unset();
+
+	printf("WARNING: BDirectory constructor with node_ref* called\n");
+	
+ 	status_t error = (nref ? B_OK : B_BAD_VALUE);
+ 	if (error == B_OK) {
+ 		entry_ref ref(nref->device, nref->node, ".");
+ 		error = SetTo(&ref);
+ 	}
+ 	set_status(error);
+ 	return error;
+}
 
 
 status_t
