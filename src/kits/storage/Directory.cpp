@@ -64,15 +64,14 @@ BDirectory::BDirectory(const entry_ref* ref)
 	SetTo(ref);
 }
 
-
 // Note: the node_ref constructor is not implemented in Cosmoe since it require BeFS
-// BDirectory::BDirectory(const node_ref* nref)
-// 	:
-// 	fDirFd(-1),
-// 	fDir(NULL)
-// {
-// 	SetTo(nref);
-// }
+BDirectory::BDirectory(const node_ref* nref)
+    :
+ 	fDirFd(-1),
+ 	fDir(NULL)
+ {
+ 	SetTo(nref);
+ }
 
 
 BDirectory::BDirectory(const BEntry* entry)
