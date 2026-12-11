@@ -11,9 +11,12 @@
 
 #include <Query.h>
 
+#include <errno.h>
 #include <fcntl.h>
 #include <new>
+#include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <Entry.h>
 #include <fs_query.h>
@@ -21,8 +24,9 @@
 #include <Volume.h>
 
 #include <MessengerPrivate.h>
-#include "kernel_interface.h"
-#include <query_private.h>
+#include <NodeMonitor.h>
+#include <query_engine.h>
+#include <syscalls.h>
 
 #include "QueryPredicate.h"
 #include "storage_support.h"
@@ -30,6 +34,34 @@
 
 using namespace std;
 using namespace BPrivate::Storage;
+
+
+namespace {
+
+// The query engine lives in libroot and cannot build BMessages, so it calls
+// back here to deliver live query updates.
+status_t
+send_query_update(port_id port, int32 token, uint32 opcode, dev_t device,
+	ino_t directory, ino_t node, const char* name)
+{
+	BMessage message(B_QUERY_UPDATE);
+	message.AddInt32("opcode", (int32)opcode);
+	message.AddDevice("device", device);
+	message.AddInode("directory", directory);
+	message.AddInode("node", node);
+	if (name != NULL)
+		message.AddString("name", name);
+
+	port_info info;
+	if (get_port_info(port, &info) != B_OK)
+		return B_BAD_PORT_ID;
+
+	BMessenger messenger;
+	BMessenger::Private(messenger).SetTo(info.team, port, token);
+	return messenger.SendMessage(&message);
+}
+
+}	// unnamed namespace
 
 
 // Creates an uninitialized BQuery.
@@ -61,7 +93,7 @@ BQuery::Clear()
 	// close the currently open query
 	status_t error = B_OK;
 	if (fQueryFd >= 0) {
-		error = close_query(fQueryFd);
+		error = _kern_close(fQueryFd);
 		fQueryFd = -1;
 	}
 	// delete the predicate stack and the predicate
@@ -314,17 +346,25 @@ BQuery::Fetch()
 
 	_EvaluateStack();
 
-	if (!fPredicate || fDevice < 0)
+	if (!fPredicate || fDevice == (dev_t)B_ERROR)
 		return B_NO_INIT;
-	if (IsLive()) {
-		fQueryFd = open_live_query(fDevice, fPredicate, B_LIVE_QUERY, fPort,
-								fToken, fQueryFd);
-	} else
-		fQueryFd = open_query(fDevice, fPredicate, 0, fQueryFd);
+
+	BString parsedPredicate;
+	_ParseDates(parsedPredicate);
+
+	Query::set_query_update_sender(send_query_update);
+
+	fQueryFd = _kern_open_query(fDevice,
+		parsedPredicate.String(), parsedPredicate.Length(),
+		fFlags | ((fPort >= 0) ? B_LIVE_QUERY : 0),
+		fPort, fToken);
 	if (fQueryFd < 0)
 		return fQueryFd;
 
+#ifndef _WIN32
+	// Don't let child processes inherit the result descriptor.
 	fcntl(fQueryFd, F_SETFD, FD_CLOEXEC);
+#endif
 	return B_OK;
 }
 
@@ -355,18 +395,23 @@ BQuery::GetNextRef(entry_ref* ref)
 	if (error == B_OK && !_HasFetched())
 		error = B_FILE_ERROR;
 	if (error == B_OK) {
-		BPrivate::Storage::LongDirEntry longEntry;
-		struct dirent* entry = longEntry.dirent();
+		// The result's d_name holds a full path, not just a leaf name, so
+		// the buffer has to be able to hold one.
+		alignas(struct dirent) char entryBuffer[sizeof(struct dirent)
+			+ B_PATH_NAME_LENGTH + 1];
+		struct dirent* entry = (struct dirent*)entryBuffer;
 		bool next = true;
 		while (error == B_OK && next) {
-			if (GetNextDirents(entry, sizeof(longEntry), 1) != 1) {
+			if (GetNextDirents(entry, sizeof(entryBuffer), 1) != 1) {
 				error = B_ENTRY_NOT_FOUND;
 			} else {
 				next = (!strcmp(entry->d_name, ".")
-						|| !strcmp(entry->d_name, ".."));
+					|| !strcmp(entry->d_name, ".."));
 			}
 		}
 		if (error == B_OK) {
+			// Cosmoe's dirent has no d_pdev/d_pino, and entry_ref::name
+			// carries the full path -- mirror BDirectory::GetNextRef().
 			ref->device = 0;
 			ref->directory = entry->d_ino;
 			error = ref->set_name(entry->d_name);
@@ -385,7 +430,8 @@ BQuery::GetNextDirents(struct dirent* buffer, size_t length, int32 count)
 		return B_BAD_VALUE;
 	if (!_HasFetched())
 		return B_FILE_ERROR;
-	return read_query(fQueryFd, buffer, length, count);
+
+	return _kern_read_dir(fQueryFd, NULL, buffer, length, count);
 }
 
 
@@ -396,7 +442,11 @@ BQuery::Rewind()
 	if (!_HasFetched())
 		return B_FILE_ERROR;
 
-	return B_ERROR;
+	// The query engine hands out a seekable result stream.
+	if (lseek(fQueryFd, 0, SEEK_SET) < 0)
+		return errno;
+
+	return B_OK;
 }
 
 
@@ -545,7 +595,7 @@ BQuery::_ParseDates(BString& parsedPredicate)
 		else if (!quotes && pos[0] == '%') {
 			const char* end = strchr(pos + 1, '%');
 			if (end == NULL)
-				continue;
+				break;
 
 			parsedPredicate.Append(start, pos - start);
 			start = end + 1;
