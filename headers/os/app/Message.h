@@ -174,6 +174,8 @@ public:
 			status_t			AddData(const char* name, type_code type,
 									const void* data, ssize_t numBytes,
 									bool isFixedSize = true, int32 count = 1);
+			status_t			AddDevice(const char* name, dev_t value);
+			status_t			AddInode(const char* name, ino_t value);
 
 			status_t			Append(const BMessage& message);
 
