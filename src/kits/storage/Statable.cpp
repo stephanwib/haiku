@@ -10,9 +10,10 @@
 
 #include <Statable.h>
 
-#include <sys/stat.h>
-
 #include <compat/sys/stat.h>
+#ifdef _WIN32
+#include <posix/compat/sys/stat.h>
+#endif
 
 #include <Node.h>
 #include <NodeMonitor.h>
@@ -235,16 +236,7 @@ status_t
 BStatable::GetCreationTime(time_t* ctime) const
 {
 	status_t result = (ctime ? B_ERROR : B_BAD_VALUE);
-	/* XXX convert to birthtime
-    status_t result = (ctime ? B_OK : B_BAD_VALUE);
-	struct stat stat = {};
 
-	if (result == B_OK)
-		result = GetStat(&stat);
-
-	if (result == B_OK)
-		*ctime = stat.st_crtime;
-    */
 	return result;
 }
 
@@ -254,13 +246,6 @@ status_t
 BStatable::SetCreationTime(time_t ctime)
 {
 	return B_ERROR;
-
-	/* XXX fixme
-	struct stat stat = {};
-	stat.st_crtime = ctime;
-
-	return set_stat(stat, B_STAT_CREATION_TIME);
-	*/
 }
 
 
@@ -327,6 +312,90 @@ _ZN9BStatable14_OhSoStatable1Ev(const BStatable* self, struct stat* stat)
 	return B_OK;
 }
 
-
 void BStatable::_OhSoStatable2() {}
 void BStatable::_OhSoStatable3() {}
+
+extern "C" {
+
+void
+convert_to_stat_beos(const struct stat* stat, struct stat_beos* beosStat)
+{
+	if (stat == NULL || beosStat == NULL)
+		return;
+
+	beosStat->st_dev = stat->st_dev;
+	beosStat->st_ino = stat->st_ino;
+	beosStat->st_mode = stat->st_mode;
+	beosStat->st_nlink = stat->st_nlink;
+	beosStat->st_uid = stat->st_uid;
+	beosStat->st_gid = stat->st_gid;
+	beosStat->st_size = stat->st_size;
+	beosStat->st_rdev = stat->st_rdev;
+#ifndef _WIN32
+	beosStat->st_blksize = stat->st_blksize;
+#else
+	beosStat->st_blksize = 512; // Default block size for Windows
+#endif
+#ifdef __APPLE__
+	// On macOS, st_atime is a macro expanding to st_atimespec.tv_sec
+	// So we need to access the beosStat fields using different names
+	beosStat->st_atim.tv_sec = stat->st_atimespec.tv_sec;
+	beosStat->st_mtim.tv_sec = stat->st_mtimespec.tv_sec;
+	beosStat->st_ctim.tv_sec = stat->st_ctimespec.tv_sec;
+#elif defined(_WIN32)
+	// Windows uses simple time_t fields without timespec
+	beosStat->st_atim.tv_sec = stat->st_atime;
+	beosStat->st_mtim.tv_sec = stat->st_mtime;
+	beosStat->st_ctim.tv_sec = stat->st_ctime;
+#else
+	beosStat->st_atime = stat->st_atime;
+	beosStat->st_mtime = stat->st_mtime;
+	beosStat->st_ctime = stat->st_ctime;
+#endif
+}
+
+
+void
+convert_from_stat_beos(const struct stat_beos* beosStat, struct stat* stat)
+{
+	if (stat == NULL || beosStat == NULL)
+		return;
+
+	stat->st_dev = beosStat->st_dev;
+	stat->st_ino = beosStat->st_ino;
+	stat->st_mode = beosStat->st_mode;
+	stat->st_nlink = beosStat->st_nlink;
+	stat->st_uid = beosStat->st_uid;
+	stat->st_gid = beosStat->st_gid;
+	stat->st_size = beosStat->st_size;
+	stat->st_rdev = beosStat->st_rdev;
+#ifndef _WIN32
+	stat->st_blksize = beosStat->st_blksize;
+#endif
+#ifdef __APPLE__
+	// On macOS, st_atime/st_mtime/st_ctime are macros, so we use the actual field names
+	stat->st_atimespec.tv_sec = beosStat->st_atim.tv_sec;
+	stat->st_atimespec.tv_nsec = 0;
+	stat->st_mtimespec.tv_sec = beosStat->st_mtim.tv_sec;
+	stat->st_mtimespec.tv_nsec = 0;
+	stat->st_ctimespec.tv_sec = beosStat->st_ctim.tv_sec;
+	stat->st_ctimespec.tv_nsec = 0;
+#elif defined(_WIN32)
+	// Windows uses simple time_t fields
+	stat->st_atime = beosStat->st_atim.tv_sec;
+	stat->st_mtime = beosStat->st_mtim.tv_sec;
+	stat->st_ctime = beosStat->st_ctim.tv_sec;
+#else
+	stat->st_atim.tv_sec = beosStat->st_atime;
+	stat->st_atim.tv_nsec = 0;
+	stat->st_mtim.tv_sec = beosStat->st_mtime;
+	stat->st_mtim.tv_nsec = 0;
+	stat->st_ctim.tv_sec = beosStat->st_ctime;
+	stat->st_ctim.tv_nsec = 0;
+#endif
+#ifndef _WIN32
+	stat->st_blocks = 0;
+#endif
+}
+
+}

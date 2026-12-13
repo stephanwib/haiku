@@ -26,7 +26,7 @@ namespace Storage {
 
 // For convenience:
 struct LongDirEntry {
-	char _[sizeof(struct dirent) + B_FILE_NAME_LENGTH + 1];
+	alignas(struct dirent) char _[sizeof(struct dirent) + B_FILE_NAME_LENGTH + 1];
 	struct dirent* dirent() { return (struct dirent*)_; }
 };
 
@@ -56,7 +56,10 @@ status_t check_entry_name(const char *entry);
 
 //! Checks whether a path name is a valid path name.
 status_t check_path_name(const char *path);
-
+#ifdef _WIN32
+//!	Implement fdopendir for Windows
+DIR* fdopendir(int fd);
+#endif
 /*! \brief Returns a copy of \c str in which all alphabetic characters
 	are lowercase.
 
