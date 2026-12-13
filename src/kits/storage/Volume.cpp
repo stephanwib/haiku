@@ -10,9 +10,15 @@
 
 #include <errno.h>
 #include <string.h>
-#include <sys/statvfs.h>
+
+#ifdef __linux__
+#include <mntent.h>
+#elif defined(__APPLE__)
+#include <stdlib.h>
+#include <sys/mount.h>
+#endif
+
 #include <sys/stat.h>
-#include <libgen.h>
 
 #include <Bitmap.h>
 #include <Directory.h>
@@ -23,30 +29,75 @@
 #include <Volume.h>
 
 
+static status_t
+_GetRootPathForDevice(dev_t device, char* path, size_t pathSize)
+{
+	if (path == NULL || pathSize == 0)
+		return B_BAD_VALUE;
 
-/*!
-	\class BVolume
-	\brief Represents a disk volume
-	
-	Provides an interface for querying information about a volume.
+#ifdef __linux__
+	FILE* mounts = setmntent("/proc/mounts", "r");
+	if (mounts == NULL)
+		return B_ENTRY_NOT_FOUND;
 
-	The class is a simple wrapper for a \c dev_t and the function
-	fs_stat_dev. The only exception is the method is SetName(), which
-	sets the name of the volume.
+	status_t status = B_ENTRY_NOT_FOUND;
+	struct mntent* ent;
+	while ((ent = getmntent(mounts)) != NULL) {
+		struct stat st;
+		if (stat(ent->mnt_dir, &st) != 0)
+			continue;
+		if (st.st_dev != device)
+			continue;
 
-	\author Vincent Dominguez
-	\author <a href='mailto:bonefish@users.sf.net'>Ingo Weinhold</a>
-	
-	\version 0.0.0
-*/
+		strlcpy(path, ent->mnt_dir, pathSize);
+		status = B_OK;
+		break;
+	}
 
-/*!	\var dev_t BVolume::fDevice
-	\brief The volume's device ID.
-*/
+	endmntent(mounts);
+	return status;
+#elif defined(__APPLE__)
+	int count = getfsstat(NULL, 0, MNT_NOWAIT);
+	if (count <= 0)
+		return B_ENTRY_NOT_FOUND;
 
-/*!	\var dev_t BVolume::fCStatus
-	\brief The object's initialization status.
-*/
+	struct statfs* mounts
+		= (struct statfs*)malloc(sizeof(struct statfs) * count);
+	if (mounts == NULL)
+		return B_NO_MEMORY;
+
+	status_t status = B_ENTRY_NOT_FOUND;
+	count = getfsstat(mounts, sizeof(struct statfs) * count, MNT_NOWAIT);
+	for (int i = 0; i < count; i++) {
+		struct stat st;
+		if (stat(mounts[i].f_mntonname, &st) != 0)
+			continue;
+		if (st.st_dev != device)
+			continue;
+
+		strlcpy(path, mounts[i].f_mntonname, pathSize);
+		status = B_OK;
+		break;
+	}
+
+	free(mounts);
+	return status;
+#else
+	return B_NOT_SUPPORTED;
+#endif
+}
+
+static status_t
+_VolumeErrorForErrno(int error)
+{
+	if (error == ENODEV || error == ENOENT)
+		return B_ENTRY_NOT_FOUND;
+
+	return error != 0 ? error : B_ERROR;
+}
+
+
+
 
 // Creates an uninitialized BVolume object.
 BVolume::BVolume()
@@ -73,93 +124,6 @@ BVolume::BVolume(const BVolume &volume)
 {
 }
 
-BVolume::BVolume(struct statvfs* inMountEntry)
-{
-	struct stat st;
-	const char* mountPoint = inMountEntry->f_mntonname;
-	const char* devicePath = inMountEntry->f_mntfromname;
-
-	// Device number (dev_t) via stat()
-	if (stat(devicePath, &st) == 0) {
-		fDevice = st.st_rdev;
-	} else if (stat(mountPoint, &st) == 0) {
-		fDevice = st.st_dev;
-	} else {
-		fDevice = (dev_t)-1;
-	}
-
-	// Mount flags
-	mIsReadOnly = (inMountEntry->f_flag & MNT_RDONLY);
-
-	// Removable?
-	mIsRemovable = strstr(devicePath, "sd") != NULL || strstr(devicePath, "cd") != NULL;
-
-	// Shared?
-	mIsShared = strncmp(inMountEntry->f_fstypename, "nfs", 3) == 0 ||
-	            (inMountEntry->f_flag & MNT_EXPORTED);
-
-	// Persistent
-	mIsPersistent = strncmp(inMountEntry->f_fstypename, "tmpfs", 5) != 0;
-
-	// Space
-	mCapacity = inMountEntry->f_blocks * inMountEntry->f_frsize;
-	mFreeBytes = inMountEntry->f_bavail * inMountEntry->f_frsize;
-
-	// Name
-	char nameBuf[PATH_MAX];
-	strlcpy(nameBuf, mountPoint, sizeof(nameBuf));
-	mName = basename(nameBuf);
-
-	// Path
-	mDevicePath.SetTo(devicePath);
-	mMountPath.SetTo(mountPoint);
-
-	fCStatus = (fDevice == -1) ? -1 : 0;
-
-	mPropertiesLoaded = true;
-}
-
-/*
-
-BVolume::BVolume(struct mntent* inMountEntry)
-{
-	char* deviceOptionsList;
-
-	// Extract the device number
-
-	deviceOptionsList = strstr(inMountEntry->mnt_opts, "dev=");
-
-	if (deviceOptionsList)
-	{
-		int offset = 4;
-
-		if (deviceOptionsList[5] == 'x' || deviceOptionsList[5] == 'X')
-			offset += 2;
-
-		fDevice = atoi(deviceOptionsList + offset);
-	}
-	else
-		fDevice = (dev_t) -1;
-
-	// Get the properties
-
-	mPropertiesLoaded = true;
-
-	mIsShared = false;	// FIXME
-	mIsRemovable = false;	// FIXME
-	mIsReadOnly = ( hasmntopt(inMountEntry, MNTOPT_RO) != NULL );
-	mIsPersistent = true;	// FIXME
-	mCapacity = 0L;	// FIXME
-	mFreeBytes = 0L;	// FIXME
-	mName = "Bocephus";	// FIXME
-	mDevicePath.SetTo(inMountEntry->mnt_fsname);
-	mMountPath.SetTo(inMountEntry->mnt_dir);
-
-	fCStatus = (fDevice == -1) ? -1 : 0;
-}
-
-*/
-
 
 // Destroys the object and frees all associated resources.
 BVolume::~BVolume()
@@ -182,16 +146,19 @@ BVolume::SetTo(dev_t device)
 {
 	// uninitialize
 	Unset();
-	// check the parameter
-	status_t error = (device >= 0 ? B_OK : B_BAD_VALUE);
+	// check the parameter: only non-negative device IDs are valid
+	// (dev_t is unsigned on Linux, so a negative BeOS ID arrives as a
+	// huge value; treat anything wider than int32 as invalid)
+	status_t error = (device <= (dev_t)INT32_MAX ? B_OK : B_BAD_VALUE);
+
 	if (error == B_OK) {
-//FIXME
+		fs_info info;
+		if (fs_stat_dev(device, &info) != 0)
+			error = _VolumeErrorForErrno(errno);
 	}
 	// set the new value
 	if (error == B_OK)
 		fDevice = device;
-	mPropertiesLoaded = false;
-
 	// set the init status variable
 	fCStatus = error;
 	return fCStatus;
@@ -204,7 +171,6 @@ BVolume::Unset()
 {
 	fDevice = (dev_t)-1;
 	fCStatus = B_NO_INIT;
-	mPropertiesLoaded = false;
 }
 
 
@@ -223,12 +189,12 @@ BVolume::GetRootDirectory(BDirectory *directory) const
 {
 	// check parameter and initialization
 	status_t error = (directory && InitCheck() == B_OK ? B_OK : B_BAD_VALUE);
-	if (!mPropertiesLoaded)
-		_LoadVolumeProperties();
-
-	directory->SetTo(mMountPath.Path());
-
-	return B_OK;
+	char rootPath[B_PATH_NAME_LENGTH];
+	if (error == B_OK)
+		error = _GetRootPathForDevice(fDevice, rootPath, sizeof(rootPath));
+	if (error == B_OK)
+		error = directory->SetTo(rootPath);
+	return error;
 }
 
 
@@ -236,10 +202,13 @@ BVolume::GetRootDirectory(BDirectory *directory) const
 off_t
 BVolume::Capacity() const
 {
-	if (!mPropertiesLoaded)
-		_LoadVolumeProperties();
-
-	return mCapacity;
+	// check initialization
+	status_t error = (InitCheck() == B_OK ? B_OK : B_BAD_VALUE);
+	// get FS stat
+	fs_info info;
+	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
+		error = _VolumeErrorForErrno(errno);
+	return (error == B_OK ? info.total_blocks * info.block_size : error);
 }
 
 
@@ -247,10 +216,13 @@ BVolume::Capacity() const
 off_t
 BVolume::FreeBytes() const
 {
-	if (!mPropertiesLoaded)
-		_LoadVolumeProperties();
-
-	return mFreeBytes;
+	// check initialization
+	status_t error = (InitCheck() == B_OK ? B_OK : B_BAD_VALUE);
+	// get FS stat
+	fs_info info;
+	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
+		error = _VolumeErrorForErrno(errno);
+	return (error == B_OK ? info.free_blocks * info.block_size : error);
 }
 
 
@@ -265,7 +237,7 @@ BVolume::BlockSize() const
 	// get FS stat
 	fs_info info;
 	if (fs_stat_dev(fDevice, &info) != 0)
-		return errno;
+		return _VolumeErrorForErrno(errno);
 
 	return info.block_size;
 }
@@ -275,18 +247,18 @@ BVolume::BlockSize() const
 status_t
 BVolume::GetName(char *name) const
 {
-	if (!mPropertiesLoaded)
-		_LoadVolumeProperties();
-
-	if (mMountPath.Path() != NULL)
-		strcpy(name, mMountPath.Path());
-	else if (mDevicePath.Path() != NULL)
-		strcpy(name, mDevicePath.Path());
-	else
-		return -1;
-
-	return B_OK;
+	// check parameter and initialization
+	status_t error = (name && InitCheck() == B_OK ? B_OK : B_BAD_VALUE);
+	// get FS stat
+	fs_info info;
+	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
+		error = _VolumeErrorForErrno(errno);
+	// copy the name
+	if (error == B_OK)
+		strncpy(name, info.volume_name, B_FILE_NAME_LENGTH);
+	return error;
 }
+
 
 // Sets the name of the volume.
 status_t
@@ -304,7 +276,10 @@ status_t
 BVolume::GetIcon(BBitmap *icon, icon_size which) const
 {
 	// check initialization
-	status_t error = (InitCheck() == B_OK ? B_OK : B_BAD_VALUE);
+	if (InitCheck() != B_OK)
+		return B_BAD_VALUE;
+	if (!icon)
+		return B_BAD_VALUE;
 	// get FS stat
 	return B_ERROR;
 }
@@ -328,10 +303,10 @@ BVolume::IsRemovable() const
 	// check initialization
 	status_t error = (InitCheck() == B_OK ? B_OK : B_BAD_VALUE);
 	// get FS stat
-	if (!mPropertiesLoaded)
-		_LoadVolumeProperties();
-
-	return mIsRemovable;
+	fs_info info;
+	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
+		error = _VolumeErrorForErrno(errno);
+	return (error == B_OK && (info.flags & B_FS_IS_REMOVABLE));
 }
 
 
@@ -339,10 +314,13 @@ BVolume::IsRemovable() const
 bool
 BVolume::IsReadOnly(void) const
 {
-	if (!mPropertiesLoaded)
-		_LoadVolumeProperties();
-
-	return mIsReadOnly;
+	// check initialization
+	status_t error = (InitCheck() == B_OK ? B_OK : B_BAD_VALUE);
+	// get FS stat
+	fs_info info;
+	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
+		error = _VolumeErrorForErrno(errno);
+	return (error == B_OK && (info.flags & B_FS_IS_READONLY));
 }
 
 
@@ -350,10 +328,13 @@ BVolume::IsReadOnly(void) const
 bool
 BVolume::IsPersistent(void) const
 {
-	if (!mPropertiesLoaded)
-		_LoadVolumeProperties();
-
-	return mIsPersistent;
+	// check initialization
+	status_t error = (InitCheck() == B_OK ? B_OK : B_BAD_VALUE);
+	// get FS stat
+	fs_info info;
+	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
+		error = _VolumeErrorForErrno(errno);
+	return (error == B_OK && (info.flags & B_FS_IS_PERSISTENT));
 }
 
 
@@ -362,10 +343,12 @@ bool
 BVolume::IsShared(void) const
 {
 	// check initialization
-	if (!mPropertiesLoaded)
-		_LoadVolumeProperties();
-
-	return mIsShared;
+	status_t error = (InitCheck() == B_OK ? B_OK : B_BAD_VALUE);
+	// get FS stat
+	fs_info info;
+	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
+		error = _VolumeErrorForErrno(errno);
+	return (error == B_OK && (info.flags & B_FS_IS_SHARED));
 }
 
 
@@ -381,7 +364,13 @@ BVolume::KnowsMime(void) const
 bool
 BVolume::KnowsAttr(void) const
 {
-	return false;
+	// check initialization
+	status_t error = (InitCheck() == B_OK ? B_OK : B_BAD_VALUE);
+	// get FS stat
+	fs_info info;
+	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
+		error = _VolumeErrorForErrno(errno);
+	return (error == B_OK && (info.flags & B_FS_HAS_ATTR));
 }
 
 
@@ -389,7 +378,13 @@ BVolume::KnowsAttr(void) const
 bool
 BVolume::KnowsQuery(void) const
 {
-	return false;
+	// check initialization
+	status_t error = (InitCheck() == B_OK ? B_OK : B_BAD_VALUE);
+	// get FS stat
+	fs_info info;
+	if (error == B_OK && fs_stat_dev(fDevice, &info) != 0)
+		error = _VolumeErrorForErrno(errno);
+	return (error == B_OK && (info.flags & B_FS_HAS_QUERY));
 }
 
 
@@ -416,27 +411,12 @@ BVolume&
 BVolume::operator=(const BVolume &volume)
 {
 	if (&volume != this) {
-		fDevice = volume.fDevice;
-
-		mPropertiesLoaded = volume.mPropertiesLoaded;
-		mIsShared = volume.mIsShared;
-		mIsRemovable = volume.mIsRemovable;
-		mIsReadOnly = volume.mIsReadOnly;
-		mIsPersistent = volume.mIsPersistent;
-		mCapacity = volume.mCapacity;
-		mFreeBytes = volume.mFreeBytes;
-
-		mDevicePath = volume.mDevicePath;
-		mMountPath = volume.mMountPath;
+		this->fDevice = volume.fDevice;
+		this->fCStatus = volume.fCStatus;
 	}
 	return *this;
 }
 
-
-void		BVolume::_LoadVolumeProperties() const
-{
-	mPropertiesLoaded = true;
-}
 
 // FBC
 void BVolume::_TurnUpTheVolume1() {}
