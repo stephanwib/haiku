@@ -119,8 +119,8 @@ printf("BDirMenu::Populate Model init check ok...\n");
 			//TrackerSettings settings;
 			//showDesktop = settings.DesktopFilePanelRoot();
 			//showDisksIcon = settings.ShowDisksIcon();
-			showDesktop = false;
-			showDisksIcon = false;
+			showDesktop = true;
+			showDisksIcon = true;
 		}
 
 		// might start one level above startEntry
