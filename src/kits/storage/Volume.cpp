@@ -20,6 +20,9 @@
 
 #include <sys/stat.h>
 
+#include <sys/types.h>
+#include <sys/statvfs.h>
+
 #include <Bitmap.h>
 #include <Directory.h>
 #include <fs_info.h>
@@ -29,6 +32,36 @@
 #include <Volume.h>
 
 
+static status_t
+_GetRootPathForDevice(dev_t device, char* path, size_t pathSize)
+{
+	int i, count;
+	struct statvfs* mounts;
+	struct stat st;
+
+	if (path == NULL || pathSize == 0)
+		return B_BAD_VALUE;
+
+	count = getmntinfo(&mounts, ST_NOWAIT);
+	if (count <= 0)
+		return B_ENTRY_NOT_FOUND;
+
+	for (i = 0; i < count; i++) {
+		
+		if (stat(mounts[i].f_mntonname, &st) != 0)
+			continue;
+
+		if (st.st_dev != device)
+			continue;
+
+		strlcpy(path, mounts[i].f_mntonname, pathSize);
+		return B_OK;
+	}
+
+	return B_ENTRY_NOT_FOUND;
+}
+
+/*
 static status_t
 _GetRootPathForDevice(dev_t device, char* path, size_t pathSize)
 {
@@ -86,6 +119,8 @@ _GetRootPathForDevice(dev_t device, char* path, size_t pathSize)
 	return B_NOT_SUPPORTED;
 #endif
 }
+*/
+
 
 static status_t
 _VolumeErrorForErrno(int error)
