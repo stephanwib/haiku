@@ -370,7 +370,6 @@ CachedDirectoryEntryList::CachedDirectoryEntryList(const BDirectory& directory)
 
 	const BDirectory& dir = directory;
     status_t status = dir.InitCheck();
-	printf("Original directory InitCheck: %d\n", status);
 	
 	fStatus = fDirectory.InitCheck();
 	printf("CachedDirectoryEntryList::CachedDirectoryEntryList new instance, dir init: %d...\n", fStatus);
