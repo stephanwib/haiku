@@ -330,8 +330,6 @@ void
 BPoseView::InitCommon()
 {
 
-	printf("BPoseView::InitCommon() entry...\n");
-
 	
 	// Create the TitleView and CountView
 	fTitleView = new BTitleView(this);
@@ -1196,7 +1194,6 @@ BPoseView::CommitActivePose(bool saveChanges)
 EntryListBase*
 BPoseView::InitDirentIterator(const entry_ref* ref)
 {
-	printf("BPoseView::InitDirentIterator entry...\n");
 	// set up a directory iteration
 	Model sourceModel(ref, false, true);
 	if (sourceModel.InitCheck() != B_OK) {
@@ -1208,27 +1205,18 @@ BPoseView::InitDirentIterator(const entry_ref* ref)
 	ASSERT(!sourceModel.IsVirtualDirectory());
 	ASSERT(sourceModel.Node() != NULL);
 
-	printf("BPoseView::InitDirentIterator obtaining BDirectory...\n");
 	BDirectory* directory = dynamic_cast<BDirectory*>(sourceModel.Node());
 
 BEntry entry;
 status_t err = directory->GetNextEntry(&entry);
 
-printf("GetNextEntry returned: %d\n", err);
-
+/*
 if (err == B_OK) {
     char name[B_FILE_NAME_LENGTH];
     entry.GetName(name);
     printf("First entry: %s\n", name);
 }
-
-printf("Testing BDirectory iteration...\n");
-
-while (directory->GetNextEntry(&entry) == B_OK) {
-    char name[B_FILE_NAME_LENGTH];
-    entry.GetName(name);
-    printf("entry: %s\n", name);
-}
+*/
 	
 	ASSERT(directory != NULL);
 
@@ -1452,7 +1440,6 @@ BPoseView::AddPosesTask(void* castToParams)
 	BWindow* window = dynamic_cast<BWindow*>(lock.Looper());
 	ThrowOnAssert(window != NULL);
 
-	printf("BPoseView::AddPosesTask calling InitDirentIterator...\n");
 	// allocate the iterator we will use for adding poses; this
 	// can be a directory or any other collection of entry_refs, such
 	// as results of a query; subclasses override this to provide
