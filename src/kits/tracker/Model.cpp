@@ -382,7 +382,8 @@ Model::Name() const
 	if (fHasLocalizedName && gLocalizedNamePreferred)
 		return fLocalizedName.String();
 	else
-		return fEntryRef.name;
+		const char* leaf = strrchr(fEntryRef.name, '/');
+		return leaf != NULL ? leaf + 1 : fEntryRef.name;
 }
 
 
