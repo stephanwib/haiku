@@ -232,38 +232,24 @@ Model::SetTo(const BEntry* entry, bool open, bool writable)
 	char statbuf[512];
 	status_t err;
 	BPath Path;
-	
-printf("Model::SetTo entry...\n");
-	
+		
 	err = entry->GetName(statbuf);
 	if (err == B_OK)
-		printf("getName ok: %s\n", statbuf);
-	else
-		printf("getName failed...\n");
 
     err = entry->GetPath(&Path);
-	if (err == B_OK)
-		printf("getPath ok: %s\n", Path.Path());
-	else
-		printf("getPath failed..., status: %d\n", err);
 
-	
 	fStatus = entry->GetRef(&fEntryRef);
 	if (fStatus != B_OK)
 		return fStatus;
-printf("Model::SetTo GetRef ok...\n");
-	
+
 	fStatus = entry->GetStat(&fStatBuf);
 	if (fStatus != B_OK)
 		return fStatus;
-printf("Model::SetTo GetStat ok...\n");
-	
+
 	fStatus = OpenNode(writable);
 	if (!open)
 		CloseNode();
 
-printf("Model::SetTo OpenNode ok...\n");
-	
 	return fStatus;
 }
 
