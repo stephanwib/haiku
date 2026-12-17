@@ -359,6 +359,7 @@ Model::Name() const
 	static const char* kRootNodeName = B_TRANSLATE_MARK(B_DISKS_DIR_NAME);
 	static const char* kTrashNodeName = B_TRANSLATE_MARK(B_TRASH_DIR_NAME);
 	static const char* kDesktopNodeName = B_TRANSLATE_MARK(B_DESKTOP_DIR_NAME);
+	const char* leaf;
 
 	switch (fBaseType) {
 		case kRootNode:
@@ -381,9 +382,12 @@ Model::Name() const
 
 	if (fHasLocalizedName && gLocalizedNamePreferred)
 		return fLocalizedName.String();
-	else
-		const char* leaf = strrchr(fEntryRef.name, '/');
-		return leaf != NULL ? leaf + 1 : fEntryRef.name;
+
+	if (fEntryRef.name == NULL)
+		return NULL;
+
+	leaf = strrchr(fEntryRef.name, '/');
+	return (leaf != NULL) ? leaf + 1 : fEntryRef.name;
 }
 
 
