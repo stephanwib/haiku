@@ -1413,6 +1413,203 @@ class AutoLockingMessenger {
 class failToLock { /* exception in AddPoses */ };
 
 
+
+status_t
+BPoseView::AddPosesTask(void* castToParams)
+{
+	// AddPosesTask reads a bunch of models and passes them off to
+	// the pose placing and drawing routine.
+
+	AddPosesParams* params = (AddPosesParams*)castToParams;
+	BMessenger target(params->target);
+	entry_ref ref(params->ref);
+	delete params;
+
+	AutoLockingMessenger lock(target);
+
+	if (!lock.IsLocked())
+		return B_ERROR;
+
+	thread_id threadID = find_thread(NULL);
+
+	BPoseView* view = dynamic_cast<BPoseView*>(lock.Handler());
+	ThrowOnAssert(view != NULL);
+
+	BWindow* window = dynamic_cast<BWindow*>(lock.Looper());
+	ThrowOnAssert(window != NULL);
+
+	// allocate the iterator we will use for adding poses; this
+	// can be a directory or any other collection of entry_refs, such
+	// as results of a query; subclasses override this to provide
+	// other than standard directory iterations
+	EntryListBase* container = view->InitDirentIterator(&ref);
+	if (container == NULL) {
+		view->HideBarberPole();
+		return B_ERROR;
+	}
+
+	AddPosesResult* posesResult = new AddPosesResult;
+	posesResult->fCount = 0;
+	int32 modelChunkIndex = -1;
+	bigtime_t nextChunkTime = 0;
+	uint32 watchMask = view->WatchNewRefMask();
+
+	bool hideDotFiles = TrackerSettings().HideDotFiles();
+#if DEBUG
+	for (int32 index = 0; index < kMaxAddPosesChunk; index++)
+		posesResult->fModels[index] = (Model*)0xdeadbeef;
+#endif
+
+	try {
+		for (;;) {
+			lock.Unlock();
+
+			status_t result = B_OK;
+			Model* model = 0;
+			BEntry entry;
+			char name[B_FILE_NAME_LENGTH];
+			bool haveEntry = false;
+
+			status_t entryResult = container->GetNextEntry(&entry);
+			if (entryResult != B_OK && modelChunkIndex == -1)
+				break;
+
+			if (entryResult == B_OK) {
+				if (entry.GetName(name) != B_OK)
+					continue;
+
+				if ((!hideDotFiles && (!strcmp(name, ".")
+					|| !strcmp(name, "..")))
+					|| (hideDotFiles && name[0] == '.')) {
+					continue;
+				}
+
+				entry_ref itemRef;
+				if (entry.GetRef(&itemRef) == B_OK) {
+					BPoseView::WatchNewRef(&itemRef, watchMask, lock.Target());
+						// have to node monitor ahead of time because Model will
+						// cache up the file type and preferred app
+						// OK to call when poseView is not locked
+				}
+
+				model = new Model(&entry, false);
+				result = model->InitCheck();
+				modelChunkIndex++;
+				posesResult->fModels[modelChunkIndex] = model;
+				haveEntry = true;
+			}
+
+			// before we access the pose view, lock down the window
+
+			if (!lock.Lock()) {
+				PRINT(("failed to lock\n"));
+				posesResult->fCount = modelChunkIndex + 1;
+				throw failToLock();
+			}
+
+			if (!view->IsValidAddPosesThread(threadID)) {
+				// this handles the case of a file panel when the directory is
+				// switched and an old AddPosesTask needs to die.
+				// we might no longer be the current async thread
+				// for this view - if not then we're done
+				view->HideBarberPole();
+
+				view->ReturnDirentIterator(container);
+				container = NULL;
+
+				// for now use the same cleanup as failToLock does
+				posesResult->fCount = modelChunkIndex + 1;
+				throw failToLock();
+			}
+
+			if (haveEntry) {
+				// try to watch the model, no matter what
+
+				if (result != B_OK) {
+					// failed to init pose, model is a zombie, add to zombie
+					// list
+					PRINT(("1 adding model %s to zombie list, error %s\n",
+						model->Name(), strerror(model->InitCheck())));
+					view->fZombieList->AddItem(model);
+					modelChunkIndex--;
+					continue;
+				}
+
+				view->ReadPoseInfo(model,
+					&posesResult->fPoseInfos[modelChunkIndex]);
+
+				if (!PoseVisible(model,
+					&posesResult->fPoseInfos[modelChunkIndex])) {
+					modelChunkIndex--;
+					continue;
+				}
+
+				if (model->IsSymLink())
+					view->CreateSymlinkPoseTarget(model);
+			}
+
+			bigtime_t now = system_time();
+
+			if (entryResult != B_OK || modelChunkIndex >= kMaxAddPosesChunk - 1
+				|| now > nextChunkTime) {
+				// keep getting models until we get <kMaxAddPosesChunk> of them
+				// or until 300000 runs out
+
+				ASSERT(modelChunkIndex >= 0);
+
+				// send of the created poses
+
+				posesResult->fCount = modelChunkIndex + 1;
+				BMessage creationData(kAddNewPoses);
+				creationData.AddPointer("currentPoses", posesResult);
+				creationData.AddRef("ref", &ref);
+
+				lock.Target().SendMessage(&creationData);
+
+				modelChunkIndex = -1;
+				nextChunkTime = now + 300000;
+
+				posesResult = new AddPosesResult;
+				posesResult->fCount = 0;
+
+				snooze(500);
+					// be nice
+			}
+
+			if (entryResult != B_OK)
+				break;
+		}
+
+		BMessage finishedSending(kAddPosesCompleted);
+		lock.Target().SendMessage(&finishedSending);
+
+	} catch (failToLock) {
+		// we are here because the window got closed or otherwise failed to
+		// lock
+
+		PRINT(("add_poses cleanup \n"));
+		// failed to lock window, bail
+		delete posesResult;
+		delete container;
+
+		return B_ERROR;
+	}
+
+	ASSERT(modelChunkIndex == -1);
+
+	delete posesResult;
+
+	if (lock.Lock()) {
+		view->ReturnDirentIterator(container);
+		view->fAddPosesThreads.erase(threadID);
+	} else
+		delete container;
+
+	return B_OK;
+}
+
+
+/*
 status_t
 BPoseView::AddPosesTask(void* castToParams)
 {
@@ -1510,23 +1707,19 @@ BPoseView::AddPosesTask(void* castToParams)
 				//printf("BPoseView::Add loop, eptr name: %s\n", eptr->d_name);
 printf("BPoseView::Add loop...\n");
 
-			/*
+			
 				if ((!hideDotFiles && (!strcmp(eptr->d_name, ".")
 					|| !strcmp(eptr->d_name, "..")))
 					|| (hideDotFiles && eptr->d_name[0] == '.')) {
 					continue;
 				}
+		
 				
-				dirNode.device = eptr->d_pdev;
-				dirNode.node = eptr->d_pino;
-				itemNode.device = eptr->d_dev;
-				itemNode.node = eptr->d_ino;
-				
-				BPoseView::WatchNewNode(&itemNode, watchMask, lock.Target());
+				//BPoseView::WatchNewNode(&itemNode, watchMask, lock.Target());
 					// have to node monitor ahead of time because Model will
 					// cache up the file type and preferred app
 					// OK to call when poseView is not locked
-				*/
+				
 
 				//model = new Model(&dirNode, &itemNode, eptr->d_name, false);
 		     	model = new Model(&entry, false, true);
@@ -1645,6 +1838,7 @@ printf("BPoseView::Add loop...\n");
 	return B_OK;
 }
 
+*/
 
 void
 BPoseView::AddRootPoses(bool watchIndividually, bool mountShared)
