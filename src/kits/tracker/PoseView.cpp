@@ -1452,7 +1452,7 @@ BPoseView::AddPosesTask(void* castToParams)
 	posesResult->fCount = 0;
 	int32 modelChunkIndex = -1;
 	bigtime_t nextChunkTime = 0;
-	uint32 watchMask = view->WatchNewRefMask();
+	//uint32 watchMask = view->WatchNewRefMask();
 
 	bool hideDotFiles = TrackerSettings().HideDotFiles();
 #if DEBUG
