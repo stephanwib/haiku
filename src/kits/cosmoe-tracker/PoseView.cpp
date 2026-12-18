@@ -888,6 +888,7 @@ BPoseView::SavePoseLocations(BRect* frameIfDesktop)
 void
 BPoseView::StartWatching()
 {
+	/*
 	// watch volumes
 	TTracker::WatchRef(NULL, B_WATCH_MOUNT, this);
 
@@ -896,6 +897,7 @@ BPoseView::StartWatching()
 		TTracker::WatchRef(targetModel->EntryRef(), B_WATCH_ATTR, this);
 
 	BMimeType::StartWatching(BMessenger(this));
+	*/
 }
 
 
@@ -1215,10 +1217,10 @@ BPoseView::InitDirentIterator(const entry_ref* ref)
 		HideBarberPole();
 		return NULL;
 	}
-
+/*
 	TTracker::WatchRef(sourceModel.EntryRef(), B_WATCH_DIRECTORY | B_WATCH_CHILDREN
 		| B_WATCH_NAME | B_WATCH_STAT | B_WATCH_INTERIM_STAT | B_WATCH_ATTR, this);
-
+*/
 	return entryList;
 }
 
@@ -1251,14 +1253,14 @@ BPoseView::WatchNewRef(const entry_ref* item, uint32 mask, BMessenger messenger)
 	if (mask == 0)
 		return B_OK;
 
-	status_t result = TTracker::WatchRef(item, mask, messenger);
+	// status_t result = TTracker::WatchRef(item, mask, messenger);
 
 #if DEBUG
 	if (result != B_OK)
 		PRINT(("failed to watch node %s\n", strerror(result)));
 #endif
 
-	return result;
+	return B_ERROR;
 }
 
 
