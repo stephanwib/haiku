@@ -1413,7 +1413,7 @@ class AutoLockingMessenger {
 class failToLock { /* exception in AddPoses */ };
 
 
-
+/*
 status_t
 BPoseView::AddPosesTask(void* castToParams)
 {
@@ -1455,6 +1455,7 @@ BPoseView::AddPosesTask(void* castToParams)
 	//uint32 watchMask = view->WatchNewRefMask();
 
 	bool hideDotFiles = TrackerSettings().HideDotFiles();
+	bool hideDotFiles = false;
 #if DEBUG
 	for (int32 index = 0; index < kMaxAddPosesChunk; index++)
 		posesResult->fModels[index] = (Model*)0xdeadbeef;
@@ -1484,15 +1485,6 @@ BPoseView::AddPosesTask(void* castToParams)
 					continue;
 				}
 
-				/*
-				entry_ref itemRef;
-				if (entry.GetRef(&itemRef) == B_OK) {
-					BPoseView::WatchNewRef(&itemRef, watchMask, lock.Target());
-						// have to node monitor ahead of time because Model will
-						// cache up the file type and preferred app
-						// OK to call when poseView is not locked
-				}
-				*/
 
 				model = new Model(&entry, false);
 				result = model->InitCheck();
@@ -1609,9 +1601,9 @@ BPoseView::AddPosesTask(void* castToParams)
 
 	return B_OK;
 }
+*/
 
 
-/*
 status_t
 BPoseView::AddPosesTask(void* castToParams)
 {
@@ -1656,16 +1648,16 @@ BPoseView::AddPosesTask(void* castToParams)
 	bigtime_t nextChunkTime = 0;
 	uint32 watchMask = view->WatchNewNodeMask();
 
-	bool hideDotFiles = TrackerSettings().HideDotFiles();
+	bool hideDotFiles = false;
 #if DEBUG
 	for (int32 index = 0; index < kMaxAddPosesChunk; index++)
 		posesResult->fModels[index] = (Model*)0xdeadbeef;
 #endif
 	
-  printf("BPoseView::AddPosesTask phase 2...\n");
+  printf("BPoseView::AddPosesTask Entering add loop\n");
 	try {
 		for (;;) {
-			printf("BPoseView::Add loop entry...\n");
+			printf("BPoseView::Add loop start...\n");
 			lock.Unlock();
 
 			status_t result = B_OK;
@@ -1686,13 +1678,13 @@ BPoseView::AddPosesTask(void* castToParams)
 			//printf("BPoseView::Add loop, count from GetNextDirents: %d\n", count);
 
 			err = container->GetNextEntry(&entry);
-			printf("BPoseView::Add loop, DEBUG GetNextEntry status: %d\n", err);
+			//printf("BPoseView::Add loop, DEBUG GetNextEntry status: %d\n", err);
 			if (err == B_OK) {
 				
 				entry.GetName(name);
-				printf("PoseView entry: %s\n", name);
+				printf("PoseView add entry: %s\n", name);
 				entry.GetPath(&path);
-				printf("PoseView path: %s\n", path.Path());
+				//printf("PoseView path: %s\n", path.Path());
 				count = 1;
 			}
 			else
@@ -1707,7 +1699,7 @@ BPoseView::AddPosesTask(void* castToParams)
 				ASSERT(count == 1);
 
 				//printf("BPoseView::Add loop, eptr name: %s\n", eptr->d_name);
-printf("BPoseView::Add loop...\n");
+printf("BPoseView::Add model to PosesResult...\n");
 
 			
 				if ((!hideDotFiles && (!strcmp(eptr->d_name, ".")
@@ -1734,12 +1726,13 @@ printf("BPoseView::Add loop...\n");
 			// before we access the pose view, lock down the window
 
 			if (!lock.Lock()) {
-				PRINT(("failed to lock\n"));
+				printf(("failed to lock\n"));
 				posesResult->fCount = modelChunkIndex + 1;
 				throw failToLock();
 			}
 
 			if (!view->IsValidAddPosesThread(threadID)) {
+				printf(("poses thread invalid!!!\n"));
 				// this handles the case of a file panel when the directory is
 				// switched and an old AddPosesTask needs to die.
 				// we might no longer be the current async thread
@@ -1760,7 +1753,7 @@ printf("BPoseView::Add loop...\n");
 				if (result != B_OK) {
 					// failed to init pose, model is a zombie, add to zombie
 					// list
-					PRINT(("1 adding model %s to zombie list, error %s\n",
+					printf(("1 adding model %s to zombie list, error %s\n",
 						model->Name(), strerror(model->InitCheck())));
 					view->fZombieList->AddItem(model);
 					modelChunkIndex--;
@@ -1772,6 +1765,7 @@ printf("BPoseView::Add loop...\n");
 
 				if (!PoseVisible(model,
 					&posesResult->fPoseInfos[modelChunkIndex])) {
+					printf(("poses is not visible!!!\n"));
 					modelChunkIndex--;
 					continue;
 				}
@@ -1784,6 +1778,7 @@ printf("BPoseView::Add loop...\n");
 
 			if (count <= 0 || modelChunkIndex >= kMaxAddPosesChunk - 1
 				|| now > nextChunkTime) {
+				
 				// keep getting models until we get <kMaxAddPosesChunk> of them
 				// or until 300000 runs out
 
@@ -1792,6 +1787,7 @@ printf("BPoseView::Add loop...\n");
 				// send of the created poses
 
 				posesResult->fCount = modelChunkIndex + 1;
+				printf(("sending chunk of models! Count: %d\n", posesResult->fCount));
 				BMessage creationData(kAddNewPoses);
 				creationData.AddPointer("currentPoses", posesResult);
 				creationData.AddRef("ref", &ref);
@@ -1812,6 +1808,7 @@ printf("BPoseView::Add loop...\n");
 				break;
 		}
 
+		printf(("sending finish message, leaving...\n"));
 		BMessage finishedSending(kAddPosesCompleted);
 		lock.Target().SendMessage(&finishedSending);
 
@@ -1840,7 +1837,7 @@ printf("BPoseView::Add loop...\n");
 	return B_OK;
 }
 
-*/
+
 
 void
 BPoseView::AddRootPoses(bool watchIndividually, bool mountShared)
