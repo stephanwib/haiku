@@ -1770,15 +1770,18 @@ printf("BPoseView::Add model to PosesResult...\n");
 					continue;
 				}
 
-				if (model->IsSymLink())
+				if (model->IsSymLink()) {
+					printf(("model is symlink!\n"));
 					view->CreateSymlinkPoseTarget(model);
+				}
 			}
 
 			bigtime_t now = system_time();
 
-			if (count <= 0 || modelChunkIndex >= kMaxAddPosesChunk - 1
-				|| now > nextChunkTime) {
-				
+			//if (count <= 0 || modelChunkIndex >= kMaxAddPosesChunk - 1
+			//	|| now > nextChunkTime) {
+
+			if (count > 0) {
 				// keep getting models until we get <kMaxAddPosesChunk> of them
 				// or until 300000 runs out
 
