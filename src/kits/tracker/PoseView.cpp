@@ -1787,7 +1787,7 @@ printf("BPoseView::Add model to PosesResult...\n");
 				// send of the created poses
 
 				posesResult->fCount = modelChunkIndex + 1;
-				printf(("sending chunk of models! Count: %d\n", posesResult->fCount));
+				printf(("sending chunk of models! Count: %d\n", (int)posesResult->fCount));
 				BMessage creationData(kAddNewPoses);
 				creationData.AddPointer("currentPoses", posesResult);
 				creationData.AddRef("ref", &ref);
