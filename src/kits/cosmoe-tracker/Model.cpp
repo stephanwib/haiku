@@ -947,12 +947,13 @@ Model::WatchVolumeAndMountPoint(uint32 , BHandler* target)
 		BEntry mountPointEntry(bootMountPoint.String());
 		Model mountPointModel(&mountPointEntry);
 
-		TTracker::WatchRef(mountPointModel.EntryRef(),
-			B_WATCH_NAME | B_WATCH_STAT | B_WATCH_ATTR, target);
+		//TTracker::WatchRef(mountPointModel.EntryRef(),
+		//	B_WATCH_NAME | B_WATCH_STAT | B_WATCH_ATTR, target);
 	}
 
-	return TTracker::WatchRef(EntryRef(),
-		B_WATCH_NAME | B_WATCH_STAT | B_WATCH_ATTR, target);
+	//return TTracker::WatchRef(EntryRef(),
+	//	B_WATCH_NAME | B_WATCH_STAT | B_WATCH_ATTR, target);
+	return B_ERROR;
 }
 
 
