@@ -1484,6 +1484,7 @@ BPoseView::AddPosesTask(void* castToParams)
 					continue;
 				}
 
+				/*
 				entry_ref itemRef;
 				if (entry.GetRef(&itemRef) == B_OK) {
 					BPoseView::WatchNewRef(&itemRef, watchMask, lock.Target());
@@ -1491,6 +1492,7 @@ BPoseView::AddPosesTask(void* castToParams)
 						// cache up the file type and preferred app
 						// OK to call when poseView is not locked
 				}
+				*/
 
 				model = new Model(&entry, false);
 				result = model->InitCheck();
