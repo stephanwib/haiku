@@ -2197,6 +2197,7 @@ BPoseView::CreatePoses(Model** models, PoseInfo* poseInfoArray, int32 count,
   		  modelIndex, count, model->Name());
 
 		// pose adopts model and deletes it when done
+		/*
 		if (fInsertedNodes.Contains(*(model->NodeRef()))
 				|| FindZombie(model->NodeRef())) {
 			printf("[CreatePoses] WARN: Deleting model!\n");
@@ -2210,7 +2211,11 @@ BPoseView::CreatePoses(Model** models, PoseInfo* poseInfoArray, int32 count,
 			fInsertedNodes.Add(*(model->NodeRef()));
 			printf("[CreatePoses] Model added...\n");
 		}
+*/
 
+fInsertedNodes.Add(*(model->NodeRef()));
+
+		
 		if ((clipboardMode = FSClipboardFindNodeMode(model, !clipboardLocked,
 				true)) != 0 && !HasPosesInClipboard()) {
 			SetHasPosesInClipboard(true);
