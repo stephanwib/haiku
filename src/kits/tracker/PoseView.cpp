@@ -2193,17 +2193,23 @@ BPoseView::CreatePoses(Model** models, PoseInfo* poseInfoArray, int32 count,
 	for (int32 modelIndex = 0; modelIndex < count; modelIndex++) {
 		Model* model = models[modelIndex];
 
+		printf("[CreatePoses] modelIndex=%ld count=%ld name=%s\n",
+  		  modelIndex, count, model->Name());
+
 		// pose adopts model and deletes it when done
 		if (fInsertedNodes.Contains(*(model->NodeRef()))
 				|| FindZombie(model->NodeRef())) {
+			printf("[CreatePoses] WARN: Deleting model!\n");
 			watch_node(model->NodeRef(), B_STOP_WATCHING, this);
 			delete model;
 			if (resultingPoses)
 				resultingPoses[modelIndex] = NULL;
 
 			continue;
-		} else
+		} else {
 			fInsertedNodes.Add(*(model->NodeRef()));
+			printf("[CreatePoses] Model added...\n");
+		}
 
 		if ((clipboardMode = FSClipboardFindNodeMode(model, !clipboardLocked,
 				true)) != 0 && !HasPosesInClipboard()) {
