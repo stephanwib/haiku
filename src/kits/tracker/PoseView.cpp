@@ -1657,7 +1657,7 @@ BPoseView::AddPosesTask(void* castToParams)
   printf("BPoseView::AddPosesTask Entering add loop\n");
 	try {
 		for (;;) {
-			printf("BPoseView::Add loop start...\n");
+			//printf("BPoseView::Add loop start...\n");
 			lock.Unlock();
 
 			status_t result = B_OK;
@@ -1682,7 +1682,7 @@ BPoseView::AddPosesTask(void* castToParams)
 			if (err == B_OK) {
 				
 				entry.GetName(name);
-				printf("PoseView add entry: %s\n", name);
+				//printf("PoseView add entry: %s\n", name);
 				entry.GetPath(&path);
 				//printf("PoseView path: %s\n", path.Path());
 				count = 1;
@@ -1699,7 +1699,7 @@ BPoseView::AddPosesTask(void* castToParams)
 				ASSERT(count == 1);
 
 				//printf("BPoseView::Add loop, eptr name: %s\n", eptr->d_name);
-printf("BPoseView::Add model to PosesResult...\n");
+//printf("BPoseView::Add model to PosesResult...\n");
 
 			
 				if ((!hideDotFiles && (!strcmp(eptr->d_name, ".")
@@ -1718,7 +1718,7 @@ printf("BPoseView::Add model to PosesResult...\n");
 				//model = new Model(&dirNode, &itemNode, eptr->d_name, false);
 		     	model = new Model(&entry, false, true);
 				result = model->InitCheck();
-				printf("BPoseView::Add loop, new Model result: %d\n", model->InitCheck());
+				//printf("BPoseView::Add loop, new Model result: %d\n", model->InitCheck());
 				modelChunkIndex++;
 				posesResult->fModels[modelChunkIndex] = model;
 			}
@@ -1732,7 +1732,7 @@ printf("BPoseView::Add model to PosesResult...\n");
 			}
 
 			if (!view->IsValidAddPosesThread(threadID)) {
-				printf(("poses thread invalid!!!\n"));
+				//printf(("poses thread invalid!!!\n"));
 				// this handles the case of a file panel when the directory is
 				// switched and an old AddPosesTask needs to die.
 				// we might no longer be the current async thread
@@ -1790,7 +1790,7 @@ printf("BPoseView::Add model to PosesResult...\n");
 				// send of the created poses
 
 				posesResult->fCount = modelChunkIndex + 1;
-				printf("sending chunk of models! Count: %d\n", (int)posesResult->fCount);
+				//printf("sending chunk of models! Count: %d\n", (int)posesResult->fCount);
 				BMessage creationData(kAddNewPoses);
 				creationData.AddPointer("currentPoses", posesResult);
 				creationData.AddRef("ref", &ref);
