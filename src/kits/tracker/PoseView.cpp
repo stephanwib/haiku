@@ -1849,7 +1849,10 @@ BPoseView::AddRootPoses(bool watchIndividually, bool mountShared)
 	roster.Rewind();
 	BVolume volume;
 
+	printf("AddRootPoses entry...\n");
+
 	if (TrackerSettings().ShowDisksIcon() && !TargetModel()->IsRoot()) {
+		printf("AddRootPoses adding / Pose...\n");
 		BEntry entry("/");
 		Model model(&entry);
 		if (model.InitCheck() == B_OK) {
@@ -1880,6 +1883,8 @@ BPoseView::AddRootPoses(bool watchIndividually, bool mountShared)
 	SortPoses();
 	UpdateCount();
 	Invalidate();
+
+	printf("AddRootPoses finished...\n");
 }
 
 
@@ -1961,6 +1966,7 @@ BPoseView::AddPosesCompleted()
 void
 BPoseView::CreateVolumePose(BVolume* volume, bool watchIndividually)
 {
+	printf("CreateVolumePose entry...\n");
 	if (volume->InitCheck() != B_OK || !volume->IsPersistent()) {
 		// We never want to create poses for those volumes; the file
 		// system root, /pipe, /dev, etc. are all non-persistent
@@ -1997,6 +2003,8 @@ BPoseView::CreateVolumePose(BVolume* volume, bool watchIndividually)
 		pose->TargetModel()->WatchVolumeAndMountPoint(B_WATCH_NAME
 			| B_WATCH_STAT | B_WATCH_ATTR, this);
 	}
+
+	printf("CreateVolumePose leaving...\n");
 }
 
 
@@ -2195,6 +2203,19 @@ BPoseView::CreatePoses(Model** models, PoseInfo* poseInfoArray, int32 count,
 
 		printf("[CreatePoses] modelIndex=%ld count=%ld name=%s\n",
   		  modelIndex, count, model->Name());
+
+node_ref* nodeRef = model->NodeRef();
+
+printf("[CreatePoses] %s dev=%ld ino=%lld\n",
+    model->Name(),
+    (long)nodeRef->device,
+    (long long)nodeRef->node);
+
+printf("[CreatePoses] already inserted: %d\n",
+    fInsertedNodes.Contains(*nodeRef));
+
+printf("[CreatePoses] zombie: %d\n",
+    FindZombie(nodeRef));
 
 		// pose adopts model and deletes it when done
 		/*
