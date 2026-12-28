@@ -2204,7 +2204,7 @@ BPoseView::CreatePoses(Model** models, PoseInfo* poseInfoArray, int32 count,
 		printf("[CreatePoses] modelIndex=%ld count=%ld name=%s\n",
   		  modelIndex, count, model->Name());
 
-node_ref* nodeRef = model->NodeRef();
+const node_ref* nodeRef = model->NodeRef();
 
 printf("[CreatePoses] %s dev=%ld ino=%lld\n",
     model->Name(),
