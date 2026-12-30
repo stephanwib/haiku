@@ -1994,6 +1994,7 @@ BPoseView::CreateVolumePose(BVolume* volume, bool watchIndividually)
 	entry_ref ref;
 	entry.GetRef(&ref);
 
+	/*
 	// If the volume is mounted at a directory of a persistent volume, we don't
 	// want it on the desktop or in the disks window.
 	BVolume parentVolume(ref.device);
@@ -2001,6 +2002,8 @@ BPoseView::CreateVolumePose(BVolume* volume, bool watchIndividually)
 		printf("CreateVolumePose WARN, Parent Volume not initialized or not persistent...\n");
 		return;
 	}
+	*/
+	
 	node_ref itemNode;
 	root.GetNodeRef(&itemNode);
 
@@ -2017,7 +2020,7 @@ BPoseView::CreateVolumePose(BVolume* volume, bool watchIndividually)
 			| B_WATCH_STAT | B_WATCH_ATTR, this);
 	}
 
-	printf("CreateVolumePose leaving...\n");
+	printf("CreateVolumePose leaving, pose result: %p...\n", pose);
 }
 
 
