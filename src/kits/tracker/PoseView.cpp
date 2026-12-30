@@ -1718,6 +1718,14 @@ BPoseView::AddPosesTask(void* castToParams)
 				//model = new Model(&dirNode, &itemNode, eptr->d_name, false);
 		     	model = new Model(&entry, false, true);
 				result = model->InitCheck();
+
+const node_ref* nodeRef = model->NodeRef();
+
+printf("[AddPosesTask] %s dev=%ld ino=%lld\n",
+    model->Name(),
+    (long)nodeRef->device,
+    (long long)nodeRef->node);
+				
 				//printf("BPoseView::Add loop, new Model result: %d\n", model->InitCheck());
 				modelChunkIndex++;
 				posesResult->fModels[modelChunkIndex] = model;
@@ -1968,14 +1976,17 @@ BPoseView::CreateVolumePose(BVolume* volume, bool watchIndividually)
 {
 	printf("CreateVolumePose entry...\n");
 	if (volume->InitCheck() != B_OK || !volume->IsPersistent()) {
+		printf("CreateVolumePose WARN, not initialized or not persistent...\n");
 		// We never want to create poses for those volumes; the file
 		// system root, /pipe, /dev, etc. are all non-persistent
 		return;
 	}
 
 	BDirectory root;
-	if (volume->GetRootDirectory(&root) != B_OK)
+	if (volume->GetRootDirectory(&root) != B_OK) {
+		printf("CreateVolumePose WARN, could not obtain root directory...\n");
 		return;
+	}
 
 	BEntry entry;
 	root.GetEntry(&entry);
@@ -1986,9 +1997,10 @@ BPoseView::CreateVolumePose(BVolume* volume, bool watchIndividually)
 	// If the volume is mounted at a directory of a persistent volume, we don't
 	// want it on the desktop or in the disks window.
 	BVolume parentVolume(ref.device);
-	if (parentVolume.InitCheck() == B_OK && parentVolume.IsPersistent())
+	if (parentVolume.InitCheck() == B_OK && parentVolume.IsPersistent()) {
+		printf("CreateVolumePose WARN, Parent Volume not initialized or not persistent...\n");
 		return;
-
+	}
 	node_ref itemNode;
 	root.GetNodeRef(&itemNode);
 
@@ -1998,6 +2010,7 @@ BPoseView::CreateVolumePose(BVolume* volume, bool watchIndividually)
 
 	BPose* pose = EntryCreated(&dirNode, &itemNode, ref.name, 0);
 	if (pose != NULL && watchIndividually) {
+		printf("CreateVolumePose trying to watch volume...\n");
 		// make sure volume names still get watched, even though
 		// they are on the desktop which is not their physical parent
 		pose->TargetModel()->WatchVolumeAndMountPoint(B_WATCH_NAME
