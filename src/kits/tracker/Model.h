@@ -340,7 +340,7 @@ Model::EntryRef() const
 inline const node_ref*
 Model::NodeRef() const
 {
-	printf("Model: Returning node ref, dev: %ld, ino: %ld\n", fNodeRef.device,  fNodeRef.node);
+	// printf("Model: Returning node ref, dev: %ld, ino: %ld\n", fNodeRef.device,  fNodeRef.node);
 	return &fNodeRef;
 	// the stat structure begins with a node_ref
 	// return (node_ref*)&fStatBuf;
