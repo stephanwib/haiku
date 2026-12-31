@@ -129,7 +129,7 @@ Model::Model(const Model& other)
 	fStatus = OpenNode(other.IsNodeOpenForWriting());
 	if (fStatus == B_OK) {
 		ASSERT(fNode);
-		fNode->GetStat(&);
+		fNode->GetStat(&fStatBuf);
 		ASSERT(fStatBuf.st_dev == other.NodeRef()->device);
 		ASSERT(fStatBuf.st_ino == other.NodeRef()->node);
 	}
