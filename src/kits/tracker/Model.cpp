@@ -120,13 +120,16 @@ Model::Model(const Model& other)
 	fStatBuf.st_dev = other.NodeRef()->device;
 	fStatBuf.st_ino = other.NodeRef()->node;
 
+	fNodeRef.device = fStatBuf.st_dev;
+	fNodeRef.node = fStatBuf.st_ino;
+
 	if (other.IsSymLink() && other.LinkTo())
 		fLinkTo = new Model(*other.LinkTo());
 
 	fStatus = OpenNode(other.IsNodeOpenForWriting());
 	if (fStatus == B_OK) {
 		ASSERT(fNode);
-		fNode->GetStat(&fStatBuf);
+		fNode->GetStat(&);
 		ASSERT(fStatBuf.st_dev == other.NodeRef()->device);
 		ASSERT(fStatBuf.st_ino == other.NodeRef()->node);
 	}
@@ -299,6 +302,10 @@ Model::SetTo(const node_ref* dirNode, const node_ref* nodeRef,
 
 	fStatBuf.st_dev = nodeRef->device;
 	fStatBuf.st_ino = nodeRef->node;
+
+	fNodeRef.device = fStatBuf.st_dev;
+	fNodeRef.node = fStatBuf.st_ino;
+	
 	fEntryRef.device = dirNode->device;
 	fEntryRef.directory = dirNode->node;
 	fEntryRef.name = strdup(name);
