@@ -249,6 +249,9 @@ Model::SetTo(const BEntry* entry, bool open, bool writable)
 	if (fStatus != B_OK)
 		return fStatus;
 
+	fNodeRef.device = fStatBuf.st_dev;
+	fNodeRef.node = fStatBuf.st_ino;
+
 	fStatus = OpenNode(writable);
 	if (!open)
 		CloseNode();
@@ -280,6 +283,9 @@ Model::SetTo(const entry_ref* newRef, bool traverse, bool open, bool writable)
 	fStatus = tmpEntry.GetStat(&fStatBuf);
 	if (fStatus != B_OK)
 		return fStatus;
+
+	fNodeRef.device = fStatBuf.st_dev;
+	fNodeRef.node = fStatBuf.st_ino;
 
 	fStatus = OpenNode(writable);
 	if (!open)
