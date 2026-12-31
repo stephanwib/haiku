@@ -339,9 +339,9 @@ Model::EntryRef() const
 inline const node_ref*
 Model::NodeRef() const
 {
-	return &fNodeRef;
+	// return &fNodeRef;
 	// the stat structure begins with a node_ref
-	// return (node_ref*)&fStatBuf;
+	return (node_ref*)&fStatBuf;
 }
 
 
