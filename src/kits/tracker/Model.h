@@ -247,6 +247,7 @@ private:
 	};
 
 	entry_ref fEntryRef;
+	node_ref fNodeRef;
 	StatStruct fStatBuf;
 	BString fMimeType;
 		// should use string that may be shared for common types
@@ -338,8 +339,12 @@ Model::EntryRef() const
 inline const node_ref*
 Model::NodeRef() const
 {
+	fNodeRef.device = fStatBuf.st_dev;
+	fNodeRef.node = fStatBuf.st_ino;
+
+	return &fNodeRef;
 	// the stat structure begins with a node_ref
-	return (node_ref*)&fStatBuf;
+	// return (node_ref*)&fStatBuf;
 }
 
 
