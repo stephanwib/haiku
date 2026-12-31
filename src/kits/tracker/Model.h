@@ -339,9 +339,6 @@ Model::EntryRef() const
 inline const node_ref*
 Model::NodeRef() const
 {
-	fNodeRef.device = fStatBuf.st_dev;
-	fNodeRef.node = fStatBuf.st_ino;
-
 	return &fNodeRef;
 	// the stat structure begins with a node_ref
 	// return (node_ref*)&fStatBuf;
