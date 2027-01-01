@@ -46,9 +46,9 @@ send_query_update(port_id port, int32 token, uint32 opcode, dev_t device,
 {
 	BMessage message(B_QUERY_UPDATE);
 	message.AddInt32("opcode", (int32)opcode);
-	message.AddDevice("device", device);
-	message.AddInode("directory", directory);
-	message.AddInode("node", node);
+	//message.AddDevice("device", device);
+	//message.AddInode("directory", directory);
+	//message.AddInode("node", node);
 	if (name != NULL)
 		message.AddString("name", name);
 
