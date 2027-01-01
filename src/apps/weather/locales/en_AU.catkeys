@@ -1,0 +1,60 @@
+1	English (Australian)	x-vnd.przemub.Weather	704655087
+About Weather	ForecastView		About Weather
+Background	ForecastView		Background
+Clear sky	ForecastView		Clear sky
+Connecting…	ForecastView		Connecting…
+Connection error	ForecastView		Connection error
+Default	ForecastView		Default
+Dense drizzle	ForecastView		Dense drizzle
+Depositing rime fog	ForecastView		Depositing rime fog
+Fog	ForecastView		Fog
+Freezing dense drizzle	ForecastView		Freezing dense drizzle
+Freezing light drizzle	ForecastView		Freezing light drizzle
+Heavy freezing rain	ForecastView		Heavy freezing rain
+Heavy rain	ForecastView		Heavy rain
+Heavy rain showers	ForecastView		Heavy rain showers
+Heavy snow fall	ForecastView		Heavy snow fall
+Heavy snow showers	ForecastView		Heavy snow showers
+Light drizzle	ForecastView		Light drizzle
+Light freezing rain	ForecastView		Light freezing rain
+Loading…	ForecastView		Loading…
+Mainly clear	ForecastView		Mainly clear
+Moderate drizzle	ForecastView		Moderate drizzle
+Moderate rain	ForecastView		Moderate rain
+Moderate rain showers	ForecastView		Moderate rain showers
+Moderate snow fall	ForecastView		Moderate snow fall
+No network	ForecastView		No network
+Not available	ForecastView		Not available
+OK	ForecastView		OK
+Overcast	ForecastView		Overcast
+Partly cloudy	ForecastView		Partly cloudy
+Slight rain	ForecastView		Slight rain
+Slight rain showers	ForecastView		Slight rain showers
+Slight snow fall	ForecastView		Slight snow fall
+Slight snow showers	ForecastView		Slight snow showers
+Snow grains	ForecastView		Snow grains
+Text	ForecastView		Text
+Thunderstorm	ForecastView		Thunderstorm
+Thunderstorm with heavy hail	ForecastView		Thunderstorm with heavy hail
+Thunderstorm with slight hail	ForecastView		Thunderstorm with slight hail
+Transparent	ForecastView		Transparent
+Weather (The Replicant version)	ForecastView		Weather (The Replicant version)
+About Weather	MainWindow		About Weather
+An open source weather app showing a forecast for the next 5 days.	MainWindow		An open source weather app showing a forecast for the next 5 days.
+Change location…	MainWindow		Change location…
+Loading…	MainWindow		Loading…
+OK	MainWindow		OK
+Preferences…	MainWindow		Preferences…
+Quit	MainWindow		Quit
+Refresh	MainWindow		Refresh
+Unable to create a deskbar replicant. The error is: \"	MainWindow		Unable to create a deskbar replicant. The error is: \"
+Cancel	CitiesListSelectionWindow		Cancel
+Choose location	CitiesListSelectionWindow		Choose location
+City:	CitiesListSelectionWindow		City:
+Enter location: city, country, region	CitiesListSelectionWindow		Enter location: city, country, region
+OK	CitiesListSelectionWindow		OK
+OK	PreferencesWindow		OK
+Preferences	PreferencesWindow		Preferences
+Use Celsius °C	PreferencesWindow		Use Celsius °C
+Use Fahrenheit °F	PreferencesWindow		Use Fahrenheit °F
+Weather	System name		Weather
