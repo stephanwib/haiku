@@ -7,6 +7,8 @@
 # The name of the binary.
 NAME = Weather
 
+.PATH: ${.CURDIR}/Source
+
 # The type of binary, must be one of:
 #	APP:	Application
 #	SHARED:	Shared library or add-on
