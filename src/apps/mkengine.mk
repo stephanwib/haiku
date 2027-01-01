@@ -1,4 +1,4 @@
-PRIVATE_HEADERS=    interface shared storage tracker
+PRIVATE_HEADERS=    interface shared storage tracker netservices
 OS_HEADERS=         interface support app storage translation locale add-ons/graphics drivers
 
 PROG?=	${NAME}
