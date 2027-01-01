@@ -1294,6 +1294,15 @@ FormatString(DisplayUnit unit, int32 temp)
 }
 
 
+
+bool
+ForecastView::_NetworkConnected()
+{
+	
+	return true;
+}
+
+/*
 bool
 ForecastView::_NetworkConnected()
 {
@@ -1309,7 +1318,7 @@ ForecastView::_NetworkConnected()
 	}
 	return false;
 }
-
+*/
 void
 ForecastView::SetDeskbarIconSize(int height)
 {
