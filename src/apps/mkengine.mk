@@ -1,5 +1,5 @@
 PRIVATE_HEADERS=    interface shared storage tracker netservices
-OS_HEADERS=         interface support app storage translation locale add-ons/graphics drivers
+OS_HEADERS=         interface support app storage translation locale net add-ons/graphics drivers
 
 PROG?=	${NAME}
 RESOURCES?=    ${RDEFS:R}
