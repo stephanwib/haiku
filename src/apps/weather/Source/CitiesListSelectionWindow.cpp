@@ -333,11 +333,8 @@ CitiesListSelectionWindow::_FindId()
 	BMallocIO requestData;
 	WSOpenMeteo listener(this, &requestData, CITY_REQUEST);
 
-#if B_HAIKU_VERSION < B_HAIKU_VERSION_1_PRE_BETA_6
 	BUrl url(urlString.String());
-#else
-	BUrl url(urlString.String(), true);
-#endif
+
 	BUrlRequest* request
 		= BUrlProtocolRoster::MakeRequest(url, &requestData, &listener);
 
