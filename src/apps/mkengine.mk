@@ -2,6 +2,7 @@ PRIVATE_HEADERS=    interface shared storage tracker
 OS_HEADERS=         interface support app storage translation locale add-ons/graphics drivers
 
 PROG?=	${NAME}
+RESOURCES?=    ${RDEFS:R}
 
 postbuild: ${PROG}
 realall: postbuild
