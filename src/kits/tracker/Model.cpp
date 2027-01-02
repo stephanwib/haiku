@@ -624,6 +624,7 @@ Model::CacheLocalizedName()
 void
 Model::FinishSettingUpType()
 {
+	printf("FinishSettingUpType() entry...\n");
 	char type[B_MIME_TYPE_LENGTH];
 	BEntry entry;
 
@@ -639,6 +640,8 @@ Model::FinishSettingUpType()
 		&& fBaseType != kLinkNode
 		&& IsNodeOpen()) {
 		BNodeInfo info(fNode);
+
+		printf("FinishSettingUpType() checking for specific icon...\n");
 
 		// check if a specific mime type is set
 		if (info.GetType(type) == B_OK) {
@@ -666,9 +669,10 @@ Model::FinishSettingUpType()
 			}
 		}
 	}
-
+printf("FinishSettingUpType() checking base type...\n");
 	switch (fBaseType) {
 		case kDirectoryNode:
+			printf("FinishSettingUpType() is kDirectoryNode...\n");
 			entry.SetTo(&fEntryRef);
 			if (entry.InitCheck() == B_OK) {
 				if (FSIsTrashDir(&entry))
@@ -695,6 +699,7 @@ Model::FinishSettingUpType()
 
 		case kVolumeNode:
 		{
+			printf("FinishSettingUpType() is kVolumeNode...\n");
 			if (NodeRef()->node == fEntryRef.directory
 				&& NodeRef()->device == fEntryRef.device) {
 				// promote from volume to file system root
@@ -720,19 +725,19 @@ Model::FinishSettingUpType()
 
 				fVolumeName = strdup(name);
 			}
-#if DEBUG
 			else
-				PRINT(("get volume name failed for %s\n", fEntryRef.name));
-#endif
+				printf(("get volume name failed for %s\n", fEntryRef.name));
 			break;
 		}
 
 		case kLinkNode:
+			printf("FinishSettingUpType() is kLinkNode...\n");
 			fMimeType = B_LINK_MIMETYPE;
 				// should use a shared string here
 			break;
 
 		case kExecutableNode:
+			printf("FinishSettingUpType() is kExecutableNode...\n");
 			if (IsNodeOpen()) {
 				char signature[B_MIME_TYPE_LENGTH];
 				if (GetAppSignatureFromAttr(dynamic_cast<BFile*>(fNode),
@@ -754,6 +759,7 @@ Model::FinishSettingUpType()
 				fMimeType = B_FILE_MIMETYPE;
 			break;
 	}
+	printf("FinishSettingUpType() leaving...\n");
 }
 
 
