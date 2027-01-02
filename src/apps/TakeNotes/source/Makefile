@@ -10,6 +10,9 @@ NAME= TakeNotes
 
 .PATH: ${.CURDIR}/source
 
+RC?=        ${.CURDIR}/../../../bin/rc/rc
+XRES?=      ${.CURDIR}/../../../bin/xres
+
 # specify the type of binary
 #	APP:	Application
 #	SHARED:	Shared library or add-on
