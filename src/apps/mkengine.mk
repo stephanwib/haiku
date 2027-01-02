@@ -9,7 +9,7 @@ realall: postbuild
 
 CXXFLAGS=   -fPIE -Wno-multichar -Wno-old-style-cast -Wno-shadow
 
-LDADD+=	-lbe -licon -lagg -ltracker -lnetapi
+LDADD+=	-lbe -licon -lagg -ltracker # -lnetapi
 LDFLAGS+= -L${.CURDIR}/../../libs/libbe -L${.CURDIR}/../../libs/icon -L${.CURDIR}/../../libs/agg -L${.CURDIR}/../../libs/libtracker -L/usr/pkg/lib
 
 CPPFLAGS+= -I${.CURDIR}/../../../headers/os
