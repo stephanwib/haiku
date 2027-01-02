@@ -83,6 +83,20 @@ const uint32 kShowDeskbarMenu		= 'BeMn';
 const uint32 kShowTeamMenu			= 'TmMn';
 
 
+static const char*
+deskbar_leaf_name(const char* name)
+{
+	if (name == NULL)
+		return "";
+
+	const char* leaf = strrchr(name, '/');
+	if (leaf != NULL && leaf[1] != '\0')
+		return leaf + 1;
+
+	return name;
+}
+
+
 int
 main()
 {
@@ -910,7 +924,7 @@ TBarApp::AddTeam(team_id team, uint32 flags, const char* sig, entry_ref* ref)
 	if (!gLocalizedNamePreferred
 		|| BLocaleRoster::Default()->GetLocalizedFileName(name, *ref)
 			!= B_OK) {
-		name = ref->name;
+		name = deskbar_leaf_name(ref->name);
 	}
 
 	BarTeamInfo* barInfo = new BarTeamInfo(new BList(), flags, strdup(sig),
