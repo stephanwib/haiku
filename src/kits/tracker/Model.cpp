@@ -680,6 +680,8 @@ printf("FinishSettingUpType() checking base type...\n");
 				else if (FSIsDeskDir(&entry))
 					fBaseType = kDesktopNode;
 			}
+			else
+				printf("FinishSettingUpType() WARN: Entry is not open!!\n");
 
 			fMimeType = B_DIR_MIMETYPE;
 				// should use a shared string here
@@ -695,6 +697,8 @@ printf("FinishSettingUpType() checking base type...\n");
 					fIconFrom = kTrackerSupplied;
 				}
 			}
+			else
+				printf("FinishSettingUpType() WARN: IsNodeOpen() is false!!\n");
 			break;
 
 		case kVolumeNode:
