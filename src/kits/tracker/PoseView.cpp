@@ -1725,6 +1725,10 @@ printf("[AddPosesTask] %s dev=%ld ino=%lld\n",
     model->Name(),
     (long)nodeRef->device,
     (long long)nodeRef->node);
+
+				printf("Is Directory: %d\n", model->IsDirectory());
+printf("Is Container: %d\n", model->IsContainer());
+printf("IconFrom: %d\n", model->IconFrom());
 				
 				//printf("BPoseView::Add loop, new Model result: %d\n", model->InitCheck());
 				modelChunkIndex++;
