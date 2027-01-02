@@ -675,10 +675,14 @@ printf("FinishSettingUpType() checking base type...\n");
 			printf("FinishSettingUpType() is kDirectoryNode...\n");
 			entry.SetTo(&fEntryRef);
 			if (entry.InitCheck() == B_OK) {
-				if (FSIsTrashDir(&entry))
+				if (FSIsTrashDir(&entry)) {
+					printf("FinishSettingUpType() is Trash dir!!\n");
 					fBaseType = kTrashNode;
-				else if (FSIsDeskDir(&entry))
+				}
+				else if (FSIsDeskDir(&entry))  {
+					printf("FinishSettingUpType() is Desk dir!!\n");
 					fBaseType = kDesktopNode;
+				}
 			}
 			else
 				printf("FinishSettingUpType() WARN: Entry is not open!!\n");
@@ -689,6 +693,8 @@ printf("FinishSettingUpType() checking base type...\n");
 				BNodeInfo info(fNode);
 				if (info.GetType(type) == B_OK)
 					fMimeType = type;
+				else
+					printf("FinishSettingUpType() WARN: GetType failed!!\n");
 
 				if (fIconFrom == kUnknownNotFromNode
 					&& WellKnowEntryList::Match(NodeRef())
