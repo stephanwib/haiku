@@ -707,6 +707,9 @@ printf("FinishSettingUpType() checking base type...\n");
 				printf("FinishSettingUpType() WARN: IsNodeOpen() is false!!\n");
 			break;
 
+		if (fIconFrom == kUnknownNotFromNode)
+			fIconFrom = kTrackerDefault;
+
 		case kVolumeNode:
 		{
 			printf("FinishSettingUpType() is kVolumeNode...\n");
